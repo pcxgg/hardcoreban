@@ -137,6 +137,9 @@ public final class Enforcement implements BanService.Listener {
         plugin.log().info(player.getName() + (combatLog ? " left while in combat in " : " died in ") + world
                 + " (" + death.cause() + ") and has " + outcome.livesLeft() + " lives left");
         recordDeath(player, death, combatLog, outcome, before, now);
+        if (plugin.settings().effects().lightningOnLifeLost()) {
+            strikeLightning(player);
+        }
         if (combatLog) {
             return;
         }
@@ -169,6 +172,9 @@ public final class Enforcement implements BanService.Listener {
             return;
         }
         Ban ban = issued.get();
+        if (settings.effects().lightningOnBan()) {
+            strikeLightning(player);
+        }
         plugin.log().info(player.getName() + (combatLog ? " left while in combat in " : " died in ") + world
                 + " (" + death.cause() + ") and is banned for " + DurationFormatter.format(ban.durationMillis())
                 + (ban.banLevel() > 0 ? " (ban level " + ban.banLevel() + ")" : "")
@@ -211,6 +217,18 @@ public final class Enforcement implements BanService.Listener {
         // connected, and the player must be kicked either way.
         Runnable kick = () -> kickAfterDeath(player);
         plugin.scheduler().runForEntityLater(player, kick, kick, delay);
+    }
+
+    /**
+     * Harmless lightning (no damage, no fire) where the player is. Player's thread, which owns
+     * the region they stand in.
+     */
+    private void strikeLightning(Player player) {
+        try {
+            player.getWorld().strikeLightningEffect(player.getLocation());
+        } catch (RuntimeException e) {
+            plugin.log().debug("Could not strike lightning at " + player.getName() + ": " + e);
+        }
     }
 
     /**

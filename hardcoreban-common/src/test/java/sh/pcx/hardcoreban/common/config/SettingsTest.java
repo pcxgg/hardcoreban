@@ -217,4 +217,12 @@ class SettingsTest {
         assertFalse(displays.spectator().enabled());
         assertEquals(1, reader.problems().size(), reader.problems().toString());
     }
+
+    @Test
+    void effectsAreOffByDefault() {
+        assertEquals(new EffectsSettings(false, false, false), PaperSettings.read(new ConfigReader(source())).effects());
+        ConfigReader reader = new ConfigReader(source("effects.lightning.on-ban", true,
+                "effects.lives-prefix.player-list", "yes"));
+        assertEquals(new EffectsSettings(true, false, true), PaperSettings.read(reader).effects());
+    }
 }

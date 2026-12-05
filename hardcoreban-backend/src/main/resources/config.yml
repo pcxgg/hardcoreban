@@ -179,6 +179,19 @@ displays:
       color: "GREEN"
       style: "SOLID"
 
+# Cosmetic extras.
+effects:
+  # Lightning that does no damage and starts no fire, where the player died.
+  lightning:
+    # When the death bans.
+    on-ban: false
+    # When the death costs a life but does not ban (lives.enabled).
+    on-life-lost: false
+  lives-prefix:
+    # Put the lives-prefix message (messages.yml) in front of each name in the player list
+    # (needs lives.enabled).
+    player-list: false
+
 # What to do while the ban list cannot be read (database down since startup):
 # true refuses every login with a "try again later" message, false lets everyone in.
 # Bans already loaded are always enforced, and a ban that cannot be saved is kept in memory
