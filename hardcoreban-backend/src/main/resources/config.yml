@@ -98,6 +98,17 @@ death-causes:
   # Everything else (for example /kill).
   other: true
 
+# Leaving the server shortly after being hurt in a hardcore world counts as a death.
+# Being kicked and server shutdowns never count.
+combat-log:
+  enabled: false
+  # Seconds a hit keeps the player in combat.
+  tag-seconds: 15
+  # Damage from mobs puts the player in combat as well, not only damage from players.
+  include-mobs: false
+  # Tell the player when they enter combat.
+  warn: true
+
 # What to do while the ban list cannot be read (database down since startup):
 # true refuses every login with a "try again later" message, false lets everyone in.
 # Bans already loaded are always enforced, and a ban that cannot be saved is kept in memory

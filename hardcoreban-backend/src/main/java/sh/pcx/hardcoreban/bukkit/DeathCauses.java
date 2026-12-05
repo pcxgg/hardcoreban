@@ -15,9 +15,11 @@ public final class DeathCauses {
     public static final String ENVIRONMENT = "ENVIRONMENT";
     public static final String VOID = "VOID";
     public static final String OTHER = "OTHER";
+    /** The cause recorded for a combat-log quit. */
+    public static final String COMBAT_LOG = "COMBAT_LOG";
 
     /**
-     * @param cause      the damage cause name
+     * @param cause      the damage cause name (or {@link #COMBAT_LOG})
      * @param category   PLAYER, MOB, ENVIRONMENT, VOID or OTHER
      * @param killerName killer name for player and mob deaths, may be null
      * @param killer     the killing player, null if none
@@ -25,7 +27,12 @@ public final class DeathCauses {
     public record Death(String cause, String category, String killerName, UUID killer) {
     }
 
-    /** The player who dealt the damage, following projectiles to their shooter; else null. */
+    /** The death a combat-log quit counts as. */
+    public static Death combatLog(CombatTracker.Tag tag) {
+        return new Death(COMBAT_LOG, tag.category(), tag.attackerName(), tag.attacker());
+    }
+
+    /** The entity that dealt the damage, following a projectile to its shooter. */
     public static Entity attacker(Entity damager) {
         if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter) {
             return shooter;

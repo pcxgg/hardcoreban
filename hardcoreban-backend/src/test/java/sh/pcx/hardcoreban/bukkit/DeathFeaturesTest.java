@@ -21,7 +21,7 @@ import sh.pcx.hardcoreban.common.model.BanSource;
 import sh.pcx.hardcoreban.common.model.DeathRecord;
 import sh.pcx.hardcoreban.common.model.PlayerStats;
 
-/** Lives, escalation, ranks, killer rewards, grace period and cause filters. */
+/** Lives, escalation, ranks, killer rewards, grace period, cause filters and combat log. */
 class DeathFeaturesTest extends PluginTestSupport {
 
     private static final long HOUR = Duration.ofHours(1).toMillis();
@@ -222,5 +222,68 @@ class DeathFeaturesTest extends PluginTestSupport {
         Zombie zombie = (Zombie) world.spawnEntity(alice.getLocation(), EntityType.ZOMBIE);
         alice.simulateDamage(100, zombie);
         assertTrue(banned(alice.getUniqueId()), "a mob death still counts");
+    }
+
+    // ------------------------------------------------------------------ combat log
+
+    private static final UnaryOperator<String> COMBAT_LOG =
+            config -> config.replace("combat-log:\n  enabled: false", "combat-log:\n  enabled: true");
+
+    @Test
+    void leavingInCombatCountsAsADeath() throws IOException {
+        configure(COMBAT_LOG);
+        PlayerMock alice = joined("Alice");
+        PlayerMock bob = joined("Bob");
+
+        alice.simulateDamage(1, bob);
+        assertTrue(lines(alice).contains("You are in combat! Leaving within 15s counts as a death."));
+        alice.disconnect();
+
+        Ban ban = plugin.service().activeBan(alice.getUniqueId()).orElseThrow();
+        assertEquals(BanSource.COMBAT_LOG, ban.source());
+        assertEquals("COMBAT_LOG", ban.death().cause());
+        assertFalse(stats(alice).pluginSpectator(), "nothing to restore for a combat logger");
+        assertEquals(1, stats(alice).deaths());
+    }
+
+    @Test
+    void aKickIsNotACombatLog() throws IOException {
+        configure(COMBAT_LOG);
+        PlayerMock alice = joined("Alice");
+        PlayerMock bob = joined("Bob");
+
+        alice.simulateDamage(1, bob);
+        alice.kick();
+        alice.disconnect();
+
+        assertFalse(banned(alice.getUniqueId()));
+    }
+
+    @Test
+    void mobsOnlyTagWhenIncludedAndOtherWorldsNever() throws IOException {
+        configure(COMBAT_LOG);
+        PlayerMock alice = joined("Alice");
+        Zombie zombie = (Zombie) world.spawnEntity(alice.getLocation(), EntityType.ZOMBIE);
+        alice.simulateDamage(1, zombie);
+        assertFalse(plugin.combat().active(alice.getUniqueId()).isPresent());
+
+        PlayerMock bob = joined("Bob");
+        PlayerMock carol = joined("Carol");
+        carol.teleport(new Location(lobby, 0, 64, 0));
+        carol.simulateDamage(1, bob);
+        assertFalse(plugin.combat().active(carol.getUniqueId()).isPresent(), "lobby is not hardcore");
+
+        configure(config -> COMBAT_LOG.apply(config).replace("include-mobs: false", "include-mobs: true"));
+        alice.simulateDamage(1, zombie);
+        assertTrue(plugin.combat().active(alice.getUniqueId()).isPresent());
+    }
+
+    @Test
+    void combatLogIsOffByDefault() {
+        PlayerMock alice = joined("Alice");
+        PlayerMock bob = joined("Bob");
+        alice.simulateDamage(1, bob);
+        alice.disconnect();
+        assertFalse(banned(alice.getUniqueId()));
     }
 }

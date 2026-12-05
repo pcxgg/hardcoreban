@@ -25,6 +25,14 @@ public interface Platform {
     default void enableAsyncCompletion(Plugin plugin, AsyncCompleter completer, java.util.Set<String> labels) {
     }
 
+    /**
+     * True while the server is shutting down, when the platform can tell (Paper and Folia).
+     * On Spigot plugins are disabled before players are disconnected, so it is not needed.
+     */
+    default boolean isStopping() {
+        return false;
+    }
+
     /** Releases platform resources (audiences). Called once on disable. */
     default void close() {
         text().close();

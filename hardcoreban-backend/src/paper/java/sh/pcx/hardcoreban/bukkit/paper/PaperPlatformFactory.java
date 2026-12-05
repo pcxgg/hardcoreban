@@ -33,6 +33,16 @@ public final class PaperPlatformFactory implements PlatformFactory {
             }
 
             @Override
+            public boolean isStopping() {
+                try {
+                    return plugin.getServer().isStopping();
+                } catch (RuntimeException e) {
+                    // Server implementations without the method (test servers).
+                    return false;
+                }
+            }
+
+            @Override
             public void enableAsyncCompletion(Plugin owner, AsyncCompleter completer, Set<String> labels) {
                 owner.getServer().getPluginManager().registerEvents(new AsyncCompletion(completer, labels), owner);
             }

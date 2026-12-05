@@ -26,6 +26,8 @@ last-life: "<red>You lost a life! This is your <bold>last</bold> life: the next 
 grace-death: "<green>This death did not count: you are still new here (<time> of grace left)."
 # Sent to a killer who gained a life. <player>: the victim, <lives>, <max>.
 killer-reward: "<green>You gained a life for killing <player>! <white><lives></white> of <max> lives."
+# Sent when a player enters combat. <time>: how long the combat tag lasts.
+combat-tagged: "<red>You are in combat! Leaving within <time> counts as a death."
 
 # Kick screen for a ban issued with /hardcoreban ban. <time>, <reason>, <by>.
 admin-ban-kick: "<red>You have been banned from hardcore mode for <time>.<newline><gray>Reason: <reason>"

@@ -60,6 +60,14 @@ public final class Enforcement implements BanService.Listener {
         count(player, DeathCauses.of(player), false);
     }
 
+    /**
+     * Counts a quit while in combat as a death. Call from the PlayerQuitEvent (the player's own
+     * thread). Nobody is kicked or put into spectator: the player is already leaving.
+     */
+    public void onCombatLog(Player player, CombatTracker.Tag tag) {
+        count(player, DeathCauses.combatLog(tag), true);
+    }
+
     /** The highest-priority rank {@code player} holds, or null. Player's thread. */
     public RankSettings rankOf(Player player) {
         return DeathRules.rank(plugin.settings().ranks(), player::hasPermission);

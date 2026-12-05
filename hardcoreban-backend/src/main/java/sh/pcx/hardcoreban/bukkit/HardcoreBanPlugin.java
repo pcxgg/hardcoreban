@@ -15,6 +15,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import sh.pcx.hardcoreban.bukkit.command.HardcoreBanCommand;
 import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
+import sh.pcx.hardcoreban.bukkit.listener.CombatListener;
 import sh.pcx.hardcoreban.bukkit.listener.PlayerListener;
 import sh.pcx.hardcoreban.bukkit.platform.Platform;
 import sh.pcx.hardcoreban.bukkit.platform.Scheduler;
@@ -56,6 +57,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private StorageThread storageThread;
     private BanService service;
     private Enforcement enforcement;
+    private final CombatTracker combat = new CombatTracker(System::currentTimeMillis);
 
     @Override
     public void onEnable() {
@@ -99,6 +101,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
 
         registerRankPermissions();
         getServer().getPluginManager().registerEvents(new PlayerListener(this, enforcement), this);
+        getServer().getPluginManager().registerEvents(new CombatListener(this, enforcement, combat), this);
         HardcoreBanCommand command = new HardcoreBanCommand(this);
         PluginCommand pluginCommand = Objects.requireNonNull(getCommand("hardcoreban"), "plugin.yml command");
         pluginCommand.setExecutor(command);
@@ -118,6 +121,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
         if (platform != null) {
             platform.scheduler().cancelAll();
         }
+        combat.clearAll();
         if (storageThread != null && !storageThread.stop(STOP_TIMEOUT_MS)) {
             getLogger().warning("The database thread did not finish within " + STOP_TIMEOUT_MS + " ms");
         }
@@ -188,6 +192,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
 
     public Enforcement enforcement() {
         return enforcement;
+    }
+
+    /** Who is in combat, for the combat-log rule. */
+    public CombatTracker combat() {
+        return combat;
     }
 
     public PaperSettings settings() {
