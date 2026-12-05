@@ -168,19 +168,18 @@ public final class Enforcement implements BanService.Listener {
                 combatLog ? BanSource.COMBAT_LOG : BanSource.DEATH, mode, outcome.banLevel(), null,
                 combatLog ? "combat log" : "death", info);
 
-        if (outcome.livesLeft() == 0) {
-            Bukkit.getPluginManager().callEvent(new PlayerHardcoreLifeLostEvent(player, 0, true, combatLog));
-            lifeLostHook(player, death, 0, rankOf(player), world);
-        }
         if (settings.commandHooks().replaceBan()) {
+            lastLifeLost(player, death, combatLog, outcome, world);
             replaceBan(player, death, combatLog, outcome, proposed, now, world, known);
             return;
         }
         Optional<Ban> issued = issue(player, proposed);
         if (issued.isEmpty()) {
+            // A cancelled ban costs nothing: no life is lost and nothing is recorded.
             plugin.log().debug("The hardcore ban of " + player.getName() + " was cancelled by another plugin");
             return;
         }
+        lastLifeLost(player, death, combatLog, outcome, world);
         Ban ban = issued.get();
         if (settings.effects().lightningOnBan()) {
             strikeLightning(player);
@@ -228,6 +227,15 @@ public final class Enforcement implements BanService.Listener {
         // connected, and the player must be kicked either way.
         Runnable kick = () -> kickAfterDeath(player);
         plugin.scheduler().runForEntityLater(player, kick, kick, delay);
+    }
+
+    /** The life-lost event and hook for a banning death that took the last life. */
+    private void lastLifeLost(Player player, DeathCauses.Death death, boolean combatLog, DeathRules.Outcome outcome,
+                              String world) {
+        if (outcome.livesLeft() == 0) {
+            Bukkit.getPluginManager().callEvent(new PlayerHardcoreLifeLostEvent(player, 0, true, combatLog));
+            lifeLostHook(player, death, 0, rankOf(player), world);
+        }
     }
 
     /**

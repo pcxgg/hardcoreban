@@ -8,8 +8,9 @@ import org.bukkit.event.HandlerList;
 
 /**
  * A counted hardcore death cost a player a life (only while lives are on). Fired after the
- * fact on the player's own thread, before {@link PlayerHardcoreBanEvent} when the life was
- * the last one.
+ * fact on the player's own thread. When the life was the last one it fires after
+ * {@link PlayerHardcoreBanEvent}, and only if that event was not cancelled (a cancelled ban
+ * costs no life).
  */
 public final class PlayerHardcoreLifeLostEvent extends Event {
 

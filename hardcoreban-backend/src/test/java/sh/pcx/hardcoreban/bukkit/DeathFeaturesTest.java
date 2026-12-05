@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -13,8 +14,11 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Zombie;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreBanEvent;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreLifeLostEvent;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanSource;
@@ -77,6 +81,66 @@ class DeathFeaturesTest extends PluginTestSupport {
         assertEquals(1, stats(alice).bans());
         server.getPluginManager().assertEventFired("last life", PlayerHardcoreLifeLostEvent.class,
                 event -> event.getLivesLeft() == 0 && event.isLastLife());
+    }
+
+    /** Another plugin cancels the ban of a last-life death: no life is lost, no event, no hook. */
+    @Test
+    void aCancelledLastLifeBanFiresNoLifeLost() throws IOException {
+        configure(config -> lives(1, 1).apply(config)
+                .replace("  on-life-lost: []", "  on-life-lost:\n    - \"recordlife {player}\""));
+        PlayerMock alice = joined("Alice");
+        List<String> order = new ArrayList<>();
+        server.getCommandMap().register("test", new org.bukkit.command.Command("recordlife") {
+            @Override
+            public boolean execute(org.bukkit.command.CommandSender sender, String label, String[] args) {
+                order.add("hook");
+                return true;
+            }
+        });
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onBan(PlayerHardcoreBanEvent event) {
+                order.add("ban");
+                event.setCancelled(true);
+            }
+
+            @EventHandler
+            public void onLifeLost(PlayerHardcoreLifeLostEvent event) {
+                order.add("life lost");
+            }
+        }, plugin);
+
+        alice.setHealth(0);
+        server.getScheduler().performTicks(80);
+
+        assertEquals(List.of("ban"), order, "no life-lost event and no on-life-lost hook");
+        assertFalse(banned(alice.getUniqueId()));
+        assertEquals(1, sh.pcx.hardcoreban.common.rules.DeathRules.lives(plugin.settings(), null, stats(alice)),
+                "the life is kept");
+    }
+
+    /** Not cancelled: the ban event comes first, then the life-lost event. */
+    @Test
+    void theLastLifeIsLostAfterTheBanEvent() throws IOException {
+        configure(lives(1, 1));
+        PlayerMock alice = joined("Alice");
+        List<String> order = new ArrayList<>();
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onBan(PlayerHardcoreBanEvent event) {
+                order.add("ban");
+            }
+
+            @EventHandler
+            public void onLifeLost(PlayerHardcoreLifeLostEvent event) {
+                order.add("life lost");
+            }
+        }, plugin);
+
+        alice.setHealth(0);
+
+        assertEquals(List.of("ban", "life lost"), order);
+        assertTrue(banned(alice.getUniqueId()));
     }
 
     @Test
