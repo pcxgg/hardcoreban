@@ -95,6 +95,8 @@ list-empty: "<yellow>Nobody is banned."
 history-header: "<gold>Ban history of <player>, newest first:"
 # <date>, <source>, <duration>, <status>
 history-entry: "<yellow> - <gray><date></gray> <white><source></white>, <duration>: <status>"
+# Under a history entry for a death. <cause>, <world>, <x> <y> <z>: block coordinates
+history-death: "<gray>     died of <cause> in <world> at <x> <y> <z>"
 # <player>
 history-empty: "<yellow><player> has never been banned."
 # <player>

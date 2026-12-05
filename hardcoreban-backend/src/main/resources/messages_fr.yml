@@ -51,6 +51,7 @@ list-entry: "<yellow> - <white><player></white> : encore <time> <gray>(<source>)
 list-empty: "<yellow>Personne n'est banni."
 history-header: "<gold>Historique des bannissements de <player>, du plus récent au plus ancien :"
 history-entry: "<yellow> - <gray><date></gray> <white><source></white>, <duration> : <status>"
+history-death: "<gray>     mort par <cause> dans <world> en <x> <y> <z>"
 history-empty: "<yellow><player> n'a jamais été banni."
 revived: "<green><white><player></white> a été ressuscité."
 revived-by: "<green><by> t'a ressuscité !"

@@ -31,6 +31,7 @@ import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanSource;
+import sh.pcx.hardcoreban.common.model.DeathInfo;
 import sh.pcx.hardcoreban.common.model.DeathRecord;
 import sh.pcx.hardcoreban.common.model.HistoryEntry;
 import sh.pcx.hardcoreban.common.model.KnownPlayer;
@@ -303,6 +304,15 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                                 "source", sourceName(ban.source()),
                                 "duration", DurationFormatter.format(ban.durationMillis()),
                                 "status", status(entry, now));
+                        DeathInfo death = ban.death();
+                        if (death != null) {
+                            send(sender, "history-death",
+                                    "cause", Enforcement.causeName(death.cause()),
+                                    "world", death.world() == null ? "-" : death.world(),
+                                    "x", String.valueOf((long) Math.floor(death.x())),
+                                    "y", String.valueOf((long) Math.floor(death.y())),
+                                    "z", String.valueOf((long) Math.floor(death.z())));
+                        }
                     }
                 }));
     }

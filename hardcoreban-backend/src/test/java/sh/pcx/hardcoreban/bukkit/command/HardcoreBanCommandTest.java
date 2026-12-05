@@ -170,6 +170,24 @@ class HardcoreBanCommandTest extends PluginTestSupport {
     }
 
     @Test
+    void historyShowsTheCauseWorldAndPlaceOfADeath() {
+        PlayerMock alice = join("Alice");
+        alice.teleport(new org.bukkit.Location(world, 12.7, 64, -3.2));
+        alice.setHealth(0);
+        server.getScheduler().performTicks(60);
+        awaitSaved();
+        consoleLines();
+
+        console("hcb history Alice");
+        awaitConsole("Ban history");
+
+        List<String> lines = consoleLines();
+        assertEquals(3, lines.size(), lines.toString());
+        assertTrue(lines.get(1).contains("death, 1d: active"), lines.get(1));
+        assertEquals("died of unknown in world at 12 64 -4", lines.get(2).strip());
+    }
+
+    @Test
     void historyStatusTexts() {
         long now = 10_000_000;
         Ban ban = Ban.simple(java.util.UUID.randomUUID(), "A", now - 1000, now + 60_000, BanSource.DEATH, null, null);
