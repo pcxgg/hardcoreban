@@ -28,6 +28,12 @@ public interface Text {
     void disallow(AsyncPlayerPreLoginEvent event, AsyncPlayerPreLoginEvent.Result result, String template,
                   Map<String, String> placeholders);
 
+    /** Shows a message above the hotbar. Call on the player's entity thread. */
+    void actionBar(Player player, String template, Map<String, String> placeholders);
+
+    /** A hidden boss bar for {@code player}. */
+    BossBarHandle bossBar(Player player);
+
     /** Sets an item's display name and lore lines (not italic unless the template says so). */
     void decorate(ItemMeta meta, String nameTemplate, List<String> loreTemplates, Map<String, String> placeholders);
 

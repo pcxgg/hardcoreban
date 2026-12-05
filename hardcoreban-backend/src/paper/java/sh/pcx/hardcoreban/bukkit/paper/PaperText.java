@@ -3,6 +3,7 @@ package sh.pcx.hardcoreban.bukkit.paper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -13,6 +14,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.inventory.meta.ItemMeta;
+import sh.pcx.hardcoreban.bukkit.platform.BossBarHandle;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
 
 /**
@@ -45,6 +47,62 @@ final class PaperText implements Text {
     public void disallow(AsyncPlayerPreLoginEvent event, AsyncPlayerPreLoginEvent.Result result, String template,
                          Map<String, String> placeholders) {
         event.disallow(result, render(template, placeholders));
+    }
+
+    @Override
+    public void actionBar(Player player, String template, Map<String, String> placeholders) {
+        player.sendActionBar(render(template, placeholders));
+    }
+
+    @Override
+    public BossBarHandle bossBar(Player player) {
+        return new BossBarHandle() {
+            private BossBar bar;
+
+            @Override
+            public void show(String template, Map<String, String> placeholders, float progress, String color,
+                             String style) {
+                Component name = render(template, placeholders);
+                float value = Math.max(0f, Math.min(1f, progress));
+                BossBar.Color barColor = color(color);
+                BossBar.Overlay overlay = overlay(style);
+                if (bar == null) {
+                    bar = BossBar.bossBar(name, value, barColor, overlay);
+                    player.showBossBar(bar);
+                    return;
+                }
+                bar.name(name);
+                bar.progress(value);
+                bar.color(barColor);
+                bar.overlay(overlay);
+            }
+
+            @Override
+            public void hide() {
+                if (bar != null) {
+                    player.hideBossBar(bar);
+                    bar = null;
+                }
+            }
+        };
+    }
+
+    static BossBar.Color color(String name) {
+        try {
+            return BossBar.Color.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            return BossBar.Color.WHITE;
+        }
+    }
+
+    static BossBar.Overlay overlay(String style) {
+        return switch (style) {
+            case "SEGMENTED_6" -> BossBar.Overlay.NOTCHED_6;
+            case "SEGMENTED_10" -> BossBar.Overlay.NOTCHED_10;
+            case "SEGMENTED_12" -> BossBar.Overlay.NOTCHED_12;
+            case "SEGMENTED_20" -> BossBar.Overlay.NOTCHED_20;
+            default -> BossBar.Overlay.PROGRESS;
+        };
     }
 
     @Override

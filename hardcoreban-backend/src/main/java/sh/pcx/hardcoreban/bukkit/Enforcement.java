@@ -146,6 +146,7 @@ public final class Enforcement implements BanService.Listener {
         // On a server in vanilla hardcore mode the respawn puts the player into spectator; a
         // life that remains means they keep playing.
         respawnRestore.add(player.getUniqueId());
+        plugin.displays().refreshSoon(player);
     }
 
     private void deathBan(Player player, DeathCauses.Death death, boolean combatLog, DeathRules.Outcome outcome,

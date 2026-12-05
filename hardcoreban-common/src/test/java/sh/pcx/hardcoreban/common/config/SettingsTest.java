@@ -196,4 +196,25 @@ class SettingsTest {
         assertFalse(PaperSettings.read(reader).revive().recipeEnabled());
         assertEquals(1, reader.problems().size(), reader.problems().toString());
     }
+
+    @Test
+    void displaysAreOffByDefaultAndValidateColoursAndStyles() {
+        DisplaySettings defaults = PaperSettings.read(new ConfigReader(source())).displays();
+        assertFalse(defaults.anyEnabled());
+        assertEquals(20, defaults.updateTicks());
+        assertEquals(new DisplaySettings.Bar(true, "RED", "SEGMENTED_10"), defaults.combat());
+
+        ConfigReader reader = new ConfigReader(source(
+                "displays.boss-bar.enabled", true,
+                "displays.boss-bar.grace.color", "purple",
+                "displays.boss-bar.grace.style", "notched_6",
+                "displays.boss-bar.combat.color", "orange",
+                "displays.boss-bar.spectator.enabled", false));
+        DisplaySettings displays = PaperSettings.read(reader).displays();
+        assertTrue(displays.bossBar());
+        assertEquals(new DisplaySettings.Bar(true, "PURPLE", "SEGMENTED_6"), displays.grace());
+        assertEquals("RED", displays.combat().color());
+        assertFalse(displays.spectator().enabled());
+        assertEquals(1, reader.problems().size(), reader.problems().toString());
+    }
 }

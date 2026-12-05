@@ -1,0 +1,219 @@
+package sh.pcx.hardcoreban.bukkit;
+
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import sh.pcx.hardcoreban.bukkit.config.Messages;
+import sh.pcx.hardcoreban.bukkit.platform.BossBarHandle;
+import sh.pcx.hardcoreban.common.config.DisplaySettings;
+import sh.pcx.hardcoreban.common.config.PaperSettings;
+import sh.pcx.hardcoreban.common.config.RankSettings;
+import sh.pcx.hardcoreban.common.model.Ban;
+import sh.pcx.hardcoreban.common.model.BanMode;
+import sh.pcx.hardcoreban.common.model.PlayerStats;
+import sh.pcx.hardcoreban.common.rules.DeathRules;
+import sh.pcx.hardcoreban.common.service.BanService;
+import sh.pcx.hardcoreban.common.time.DurationFormatter;
+
+/**
+ * The action-bar lives counter and the boss bar for countdowns (spectator time, combat tag,
+ * grace period). Every online player has one refresh loop on their own entity scheduler, so
+ * it is Folia-safe; the loop only reads the ban cache and the combat tracker and never writes.
+ * Settings and per-player preferences are read on every refresh, so a reload or
+ * {@code /hardcoreban display} applies within one period.
+ */
+public final class Displays {
+
+    /** What the boss bar counts down, most important first. */
+    enum Countdown { SPECTATOR, COMBAT, GRACE }
+
+    /**
+     * @param remainingMs time left, {@link Ban#PERMANENT} for a permanent spectator ban
+     * @param progress    share of the countdown left, 0 to 1
+     */
+    record Shown(Countdown countdown, long remainingMs, float progress) {
+    }
+
+    private final class Session {
+        final Player player;
+        final BossBarHandle bar;
+
+        Session(Player player) {
+            this.player = player;
+            this.bar = plugin.text().bossBar(player);
+        }
+    }
+
+    private final HardcoreBanPlugin plugin;
+    private final ConcurrentHashMap<UUID, Session> sessions = new ConcurrentHashMap<>();
+
+    Displays(HardcoreBanPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /** Starts the player's refresh loop. Player's entity thread (the join event). */
+    public void start(Player player) {
+        Session session = new Session(player);
+        Session previous = sessions.put(player.getUniqueId(), session);
+        if (previous != null) {
+            // Its loop ends at its next run, as it is no longer the player's session.
+            hide(previous);
+        }
+        refresh(session);
+    }
+
+    /** Starts a loop for everyone already online (enable while players are on). */
+    void startForOnlinePlayers() {
+        plugin.scheduler().runGlobal(() -> {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                plugin.scheduler().runForEntity(player, () -> start(player), null);
+            }
+        });
+    }
+
+    /** Redraws the player's displays now instead of at the next refresh. Any thread. */
+    public void refreshSoon(Player player) {
+        Session session = sessions.get(player.getUniqueId());
+        if (session != null && session.player == player) {
+            plugin.scheduler().runForEntity(player, () -> draw(session), null);
+        }
+    }
+
+    /** Hides every boss bar; called on disable. */
+    void stop() {
+        for (Session session : sessions.values()) {
+            hide(session);
+        }
+        sessions.clear();
+    }
+
+    private void refresh(Session session) {
+        Player player = session.player;
+        if (!player.isOnline() || sessions.get(player.getUniqueId()) != session) {
+            hide(session);
+            sessions.remove(player.getUniqueId(), session);
+            return;
+        }
+        draw(session);
+        schedule(session, plugin.settings().displays().updateTicks());
+    }
+
+    private void schedule(Session session, long delay) {
+        Player player = session.player;
+        plugin.scheduler().runForEntityLater(player, () -> refresh(session), () -> {
+            // Some servers retire a dead player's entity scheduler while they are still
+            // connected; try again later until the player has really left.
+            if (player.isOnline() && sessions.get(player.getUniqueId()) == session) {
+                plugin.scheduler().runGlobalLater(() -> schedule(session, 1),
+                        plugin.settings().displays().updateTicks());
+            } else {
+                sessions.remove(player.getUniqueId(), session);
+            }
+        }, delay);
+    }
+
+    /** Entity thread. */
+    private void draw(Session session) {
+        Player player = session.player;
+        if (!player.isOnline()) {
+            return;
+        }
+        PaperSettings settings = plugin.settings();
+        DisplaySettings displays = settings.displays();
+        BanService service = plugin.service();
+        UUID uuid = player.getUniqueId();
+        PlayerStats stats = service.stats(uuid).orElse(null);
+        long now = service.now();
+        Optional<Ban> ban = service.activeBan(uuid);
+
+        if (displays.actionBar() && settings.lives().enabled() && wants(stats == null ? null : stats.actionBar())
+                && ban.isEmpty() && plugin.enforcement().deathsCount(player)) {
+            RankSettings rank = plugin.enforcement().rankOf(player);
+            int lives = currentLives(settings, rank, stats, uuid, player.getName(), now);
+            int max = DeathRules.maxLives(settings.lives(), rank);
+            plugin.text().actionBar(player, plugin.messages().get(lives <= 1 ? "actionbar-last-life" : "actionbar-lives"),
+                    Messages.placeholders("lives", String.valueOf(lives), "max", String.valueOf(max)));
+        }
+
+        Shown shown = displays.bossBar() && wants(stats == null ? null : stats.bossBar())
+                ? countdown(settings, ban.orElse(null), stats, uuid, now) : null;
+        if (shown == null) {
+            session.bar.hide();
+            return;
+        }
+        DisplaySettings.Bar bar = switch (shown.countdown()) {
+            case SPECTATOR -> displays.spectator();
+            case COMBAT -> displays.combat();
+            case GRACE -> displays.grace();
+        };
+        String key = switch (shown.countdown()) {
+            case SPECTATOR -> "bossbar-spectator";
+            case COMBAT -> "bossbar-combat";
+            case GRACE -> "bossbar-grace";
+        };
+        session.bar.show(plugin.messages().get(key), Messages.placeholders("time",
+                DurationFormatter.format(shown.remainingMs())), shown.progress(), bar.color(), bar.style());
+    }
+
+    /** The countdown the boss bar shows now, null for none. */
+    Shown countdown(PaperSettings settings, Ban ban, PlayerStats stats, UUID uuid, long now) {
+        DisplaySettings displays = settings.displays();
+        if (ban != null) {
+            if (ban.mode() == BanMode.SPECTATOR && displays.spectator().enabled()) {
+                long remaining = ban.remainingMillis(now);
+                return new Shown(Countdown.SPECTATOR, remaining, ban.isPermanent() ? 1f
+                        : share(remaining, ban.durationMillis()));
+            }
+            return null;
+        }
+        if (displays.combat().enabled() && settings.combatLog().enabled()) {
+            CombatTracker combat = plugin.combat();
+            Optional<CombatTracker.Tag> tag = combat.active(uuid);
+            if (tag.isPresent()) {
+                long remaining = tag.get().until() - combat.now();
+                return new Shown(Countdown.COMBAT, remaining, share(remaining, settings.combatLog().tagMs()));
+            }
+        }
+        if (displays.grace().enabled() && stats != null) {
+            long grace = DeathRules.graceLeftMs(settings, stats, now);
+            if (grace > 0) {
+                long total = settings.gracePeriodMs();
+                return new Shown(Countdown.GRACE, grace, total == Long.MAX_VALUE ? 1f : share(grace, total));
+            }
+        }
+        return null;
+    }
+
+    /** Lives with regeneration applied up to now, without writing anything. */
+    private static int currentLives(PaperSettings settings, RankSettings rank, PlayerStats stats, UUID uuid,
+                                    String name, long now) {
+        PlayerStats base = stats != null ? stats : PlayerStats.empty(uuid, name);
+        return DeathRules.lives(settings, rank, DeathRules.regenerate(settings, rank, base, now));
+    }
+
+    private static boolean wants(Boolean preference) {
+        return preference == null || preference;
+    }
+
+    private static float share(long remaining, long total) {
+        if (total <= 0) {
+            return 1f;
+        }
+        return (float) Math.max(0d, Math.min(1d, (double) remaining / total));
+    }
+
+    private void hide(Session session) {
+        try {
+            session.bar.hide();
+        } catch (RuntimeException e) {
+            plugin.log().debug("Could not hide the boss bar of " + session.player.getName() + ": " + e);
+        }
+    }
+
+    /** Whether the player has a refresh loop. */
+    boolean running(UUID uuid) {
+        return sessions.containsKey(uuid);
+    }
+}

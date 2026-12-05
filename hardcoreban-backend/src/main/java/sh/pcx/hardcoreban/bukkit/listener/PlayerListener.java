@@ -54,6 +54,7 @@ public final class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         enforcement.onJoin(event.getPlayer());
+        plugin.displays().start(event.getPlayer());
     }
 
     /**

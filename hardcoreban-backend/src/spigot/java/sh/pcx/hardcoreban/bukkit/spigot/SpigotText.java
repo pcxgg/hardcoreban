@@ -3,6 +3,8 @@ package sh.pcx.hardcoreban.bukkit.spigot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.platform.bukkit.BukkitAudiences;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -15,6 +17,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
+import sh.pcx.hardcoreban.bukkit.platform.BossBarHandle;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
 
 /**
@@ -60,6 +63,58 @@ final class SpigotText implements Text {
     public void disallow(AsyncPlayerPreLoginEvent event, AsyncPlayerPreLoginEvent.Result result, String template,
                          Map<String, String> placeholders) {
         event.disallow(result, LEGACY.serialize(render(template, placeholders)));
+    }
+
+    @Override
+    public void actionBar(Player player, String template, Map<String, String> placeholders) {
+        audiences.player(player).sendActionBar(render(template, placeholders));
+    }
+
+    @Override
+    public BossBarHandle bossBar(Player player) {
+        return new BossBarHandle() {
+            private BossBar bar;
+            private Audience shownTo;
+
+            @Override
+            public void show(String template, Map<String, String> placeholders, float progress, String color,
+                             String style) {
+                Component name = render(template, placeholders);
+                float value = Math.max(0f, Math.min(1f, progress));
+                BossBar.Color barColor;
+                try {
+                    barColor = BossBar.Color.valueOf(color);
+                } catch (IllegalArgumentException e) {
+                    barColor = BossBar.Color.WHITE;
+                }
+                BossBar.Overlay overlay = switch (style) {
+                    case "SEGMENTED_6" -> BossBar.Overlay.NOTCHED_6;
+                    case "SEGMENTED_10" -> BossBar.Overlay.NOTCHED_10;
+                    case "SEGMENTED_12" -> BossBar.Overlay.NOTCHED_12;
+                    case "SEGMENTED_20" -> BossBar.Overlay.NOTCHED_20;
+                    default -> BossBar.Overlay.PROGRESS;
+                };
+                if (bar == null) {
+                    bar = BossBar.bossBar(name, value, barColor, overlay);
+                    shownTo = audiences.player(player);
+                    shownTo.showBossBar(bar);
+                    return;
+                }
+                bar.name(name);
+                bar.progress(value);
+                bar.color(barColor);
+                bar.overlay(overlay);
+            }
+
+            @Override
+            public void hide() {
+                if (bar != null) {
+                    shownTo.hideBossBar(bar);
+                    bar = null;
+                    shownTo = null;
+                }
+            }
+        };
     }
 
     @Override

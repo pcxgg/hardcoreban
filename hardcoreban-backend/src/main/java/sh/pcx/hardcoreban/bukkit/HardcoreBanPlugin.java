@@ -59,6 +59,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private BanService service;
     private Enforcement enforcement;
     private ReviveItems reviveItems;
+    private Displays displays;
     private final CombatTracker combat = new CombatTracker(System::currentTimeMillis);
 
     @Override
@@ -106,6 +107,8 @@ public class HardcoreBanPlugin extends JavaPlugin {
         reviveItems.updateRecipe();
         getServer().getPluginManager().registerEvents(new PlayerListener(this, enforcement), this);
         getServer().getPluginManager().registerEvents(new ReviveItemListener(this), this);
+        displays = new Displays(this);
+        displays.startForOnlinePlayers();
         getServer().getPluginManager().registerEvents(new CombatListener(this, enforcement, combat), this);
         HardcoreBanCommand command = new HardcoreBanCommand(this);
         PluginCommand pluginCommand = Objects.requireNonNull(getCommand("hardcoreban"), "plugin.yml command");
@@ -125,6 +128,9 @@ public class HardcoreBanPlugin extends JavaPlugin {
         }
         if (platform != null) {
             platform.scheduler().cancelAll();
+        }
+        if (displays != null) {
+            displays.stop();
         }
         combat.clearAll();
         if (reviveItems != null) {
@@ -210,6 +216,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /** Who is in combat, for the combat-log rule. */
     public CombatTracker combat() {
         return combat;
+    }
+
+    /** Action bar and boss bar. */
+    public Displays displays() {
+        return displays;
     }
 
     /** The revive item and its recipe. */

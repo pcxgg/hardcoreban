@@ -34,6 +34,15 @@ killer-reward: "<green>You gained a life for killing <player>! <white><lives></w
 # Sent when a player enters combat. <time>: how long the combat tag lasts.
 combat-tagged: "<red>You are in combat! Leaving within <time> counts as a death."
 
+# Action bar lives counter (displays.action-bar). <lives>, <max>.
+actionbar-lives: "<red>❤ <white><lives></white><gray>/<max> lives"
+# The same with one life left.
+actionbar-last-life: "<dark_red><bold>❤ Last life!</bold>"
+# Boss bars (displays.boss-bar). <time>: time left.
+bossbar-spectator: "<white>Spectating: <time> left"
+bossbar-combat: "<red>In combat: <time>"
+bossbar-grace: "<green>New player protection: <time> left"
+
 # Kick screen for a ban issued with /hardcoreban ban. <time>, <reason>, <by>.
 admin-ban-kick: "<red>You have been banned from hardcore mode for <time>.<newline><gray>Reason: <reason>"
 
@@ -100,6 +109,8 @@ revive-item-lore: "<gray>Revives a player who died in hardcore mode.<newline><gr
 revive-item-hint: "<yellow>To revive someone, hold this and use <white>/hcb revive <player></white>."
 # <player>, <amount>
 revive-item-given: "<green>Gave <white><player></white> <amount> revive item(s)."
+# <display>: action bar or boss bar, <state>: on or off
+display-changed: "<green>Your <display> is now <state>."
 # <player>
 player-offline: "<red><player> is not online."
 players-only: "<red>Only players can do that."

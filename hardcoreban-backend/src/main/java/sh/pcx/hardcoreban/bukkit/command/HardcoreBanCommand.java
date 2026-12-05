@@ -65,17 +65,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         void run(CommandSender sender, String label, String[] args);
     }
 
-    /**
-     * @param itemPermission a second permission that also allows the subcommand while the revive
-     *                       item is on, null for none
-     */
-    private record Subcommand(String name, List<String> aliases, String permission, String itemPermission,
-                              String syntax, String description, Handler handler) {
-
-        Subcommand(String name, List<String> aliases, String permission, String syntax, String description,
-                   Handler handler) {
-            this(name, aliases, permission, null, syntax, description, handler);
-        }
+    private record Subcommand(String name, List<String> aliases, String permission, String syntax,
+                              String description, Handler handler) {
 
         boolean matches(String word) {
             return name.equals(word) || aliases.contains(word);
@@ -104,10 +95,12 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                         "Show a player's past bans", this::history),
                 new Subcommand("lives", List.of(), "hardcoreban.lives", "<player> [add|set|remove <amount>]",
                         "Show or change a player's lives", this::lives),
-                new Subcommand("revive", List.of(), REVIVE_PERMISSION, REVIVE_ITEM_PERMISSION, "<player> [reason]",
+                new Subcommand("revive", List.of(), REVIVE_PERMISSION, "<player> [reason]",
                         "Revive a banned player", this::revive),
                 new Subcommand("reviveitem", List.of(), "hardcoreban.reviveitem", "<player> [amount]",
                         "Give a player revive items", this::reviveItem),
+                new Subcommand("display", List.of(), "hardcoreban.display", "<actionbar|bossbar> <on|off>",
+                        "Switch your action bar or boss bar on or off", this::display),
                 new Subcommand("reload", List.of(), "hardcoreban.reload", "",
                         "Reload config.yml and messages.yml", this::reload),
                 new Subcommand("info", List.of(), "hardcoreban.info", "",
@@ -135,10 +128,18 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         return true;
     }
 
-    /** The item permission only counts while the revive item is switched on. */
+    /**
+     * Whether the sender may use (and sees) the subcommand. The player-facing ones only count
+     * while their feature is switched on: revive with the revive item, and display.
+     */
     private boolean allowed(Subcommand sub, CommandSender sender) {
-        return sender.hasPermission(sub.permission()) || sub.itemPermission() != null
-                && plugin.settings().revive().itemEnabled() && sender.hasPermission(sub.itemPermission());
+        PaperSettings settings = plugin.settings();
+        return switch (sub.name()) {
+            case "revive" -> sender.hasPermission(REVIVE_PERMISSION)
+                    || settings.revive().itemEnabled() && sender.hasPermission(REVIVE_ITEM_PERMISSION);
+            case "display" -> settings.displays().anyEnabled() && sender.hasPermission(sub.permission());
+            default -> sender.hasPermission(sub.permission());
+        };
     }
 
     private Subcommand find(String word) {
@@ -498,6 +499,33 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         send(sender, "revive-item-given", "player", target.getName(), "amount", String.valueOf(count));
     }
 
+    private static final List<String> DISPLAYS = List.of("actionbar", "bossbar");
+
+    /** A player's own display preference, stored with their player data. */
+    private void display(CommandSender sender, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            send(sender, "players-only");
+            return;
+        }
+        String which = args.length == 2 ? args[0].toLowerCase(Locale.ROOT) : "";
+        String state = args.length == 2 ? args[1].toLowerCase(Locale.ROOT) : "";
+        if (!DISPLAYS.contains(which) || !(state.equals("on") || state.equals("off"))) {
+            usage(sender, label, "display");
+            return;
+        }
+        BanService service = plugin.service();
+        if (!service.isKnown()) {
+            send(sender, "not-loaded");
+            return;
+        }
+        boolean on = state.equals("on");
+        service.updateStats(player.getUniqueId(), player.getName(),
+                stats -> which.equals("actionbar") ? stats.withActionBar(on) : stats.withBossBar(on));
+        send(sender, "display-changed", "display", which.equals("actionbar") ? "action bar" : "boss bar",
+                "state", state);
+        plugin.displays().refreshSoon(player);
+    }
+
     static String status(HistoryEntry entry, long now) {
         Ban ban = entry.ban();
         if (entry.isOpen()) {
@@ -657,6 +685,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             case "lives" -> index == 0 ? names(current, true, true, false)
                     : index == 1 ? startingWith(LIVES_ACTIONS, current) : List.of();
             case "revive" -> index == 0 ? names(current, false, false, true) : List.of();
+            case "display" -> index == 0 ? startingWith(DISPLAYS, current)
+                    : index == 1 ? startingWith(List.of("on", "off"), current) : List.of();
             case "reviveitem" -> index == 0 ? names(current, true, false, false)
                     : index == 1 ? startingWith(List.of("1", "16", "64"), current) : List.of();
             default -> List.of();

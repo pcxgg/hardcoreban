@@ -153,6 +153,32 @@ combat-log:
   # Tell the player when they enter combat.
   warn: true
 
+# On-screen displays. Their texts are in messages.yml (actionbar-*, bossbar-*). Each player
+# can switch either off for themselves with /hardcoreban display <actionbar|bossbar> off.
+displays:
+  # Ticks between refreshes (20 ticks = 1 second).
+  update-ticks: 20
+  action-bar:
+    # Lives counter above the hotbar while in a hardcore world (needs lives.enabled).
+    enabled: false
+  boss-bar:
+    # Boss bar counting down the time left as a spectator, in combat or in the grace period.
+    enabled: false
+    # Colours: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.
+    # Styles: SOLID, SEGMENTED_6, SEGMENTED_10, SEGMENTED_12, SEGMENTED_20.
+    spectator:
+      enabled: true
+      color: "WHITE"
+      style: "SOLID"
+    combat:
+      enabled: true
+      color: "RED"
+      style: "SEGMENTED_10"
+    grace:
+      enabled: true
+      color: "GREEN"
+      style: "SOLID"
+
 # What to do while the ban list cannot be read (database down since startup):
 # true refuses every login with a "try again later" message, false lets everyone in.
 # Bans already loaded are always enforced, and a ban that cannot be saved is kept in memory
