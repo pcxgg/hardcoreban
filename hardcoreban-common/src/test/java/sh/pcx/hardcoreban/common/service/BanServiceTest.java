@@ -1,0 +1,381 @@
+package sh.pcx.hardcoreban.common.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import sh.pcx.hardcoreban.common.model.Ban;
+import sh.pcx.hardcoreban.common.model.BanMode;
+import sh.pcx.hardcoreban.common.model.BanSource;
+import sh.pcx.hardcoreban.common.model.DeathRecord;
+import sh.pcx.hardcoreban.common.model.LiftType;
+import sh.pcx.hardcoreban.common.model.PlayerStats;
+import sh.pcx.hardcoreban.common.service.BanService.Access;
+
+class BanServiceTest {
+
+    static final UUID ALICE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
+    static final UUID BOB = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+    static final long RETRY = 10_000;
+    static final long REFRESH = 30_000;
+
+    final AtomicLong clock = new AtomicLong(1_700_000_000_000L);
+    final FakeStorage storage = new FakeStorage(clock::get);
+    /** Stands in for the storage thread: tasks run only when the test drains it. */
+    final Deque<Runnable> tasks = new ArrayDeque<>();
+    final Executor executor = tasks::add;
+    final List<String> events = new ArrayList<>();
+    final List<String> warnings = new ArrayList<>();
+
+    @TempDir
+    Path dir;
+
+    final PluginLog log = new PluginLog() {
+        @Override
+        public void info(String message) {
+        }
+
+        @Override
+        public void warn(String message) {
+            warnings.add(message);
+        }
+
+        @Override
+        public void error(String message, Throwable error) {
+            warnings.add(message);
+        }
+
+        @Override
+        public void debug(String message) {
+        }
+    };
+
+    BanService service(boolean readOnly, boolean failClosed, long maxStaleness) {
+        BanService service = new BanService(storage, executor, clock::get, log,
+                new BanService.Options(readOnly, REFRESH, RETRY, maxStaleness), failClosed,
+                new PendingJournal(dir.resolve("pending.bin")));
+        service.setListener(new BanService.Listener() {
+            @Override
+            public void banLifted(Ban ban, LiftType type, boolean remote) {
+                events.add("lifted " + ban.name() + " " + type + (remote ? " remote" : ""));
+            }
+
+            @Override
+            public void banDiscovered(Ban ban) {
+                events.add("discovered " + ban.name());
+            }
+        });
+        return service;
+    }
+
+    BanService started() {
+        BanService service = service(false, true, 0);
+        service.start();
+        drain();
+        return service;
+    }
+
+    void drain() {
+        while (!tasks.isEmpty()) {
+            tasks.poll().run();
+        }
+    }
+
+    void advance(long ms) {
+        clock.addAndGet(ms);
+    }
+
+    Ban ban(UUID uuid, String name, long lengthMs) {
+        long now = clock.get();
+        return Ban.simple(uuid, name, now, now + lengthMs, BanSource.DEATH, "Died", "death");
+    }
+
+    // ------------------------------------------------------------------ fail open / closed
+
+    @Test
+    void failsClosedUntilTheBanListHasBeenRead() {
+        storage.down = true;
+        BanService service = service(false, true, 0);
+        service.start();
+        drain();
+        assertEquals(Access.UNAVAILABLE, service.check(ALICE).access());
+        assertFalse(service.isKnown());
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).contains("DENIED"), warnings.get(0));
+
+        service.setFailClosed(false);
+        assertEquals(Access.ALLOWED, service.check(ALICE).access());
+        service.setFailClosed(true);
+
+        storage.down = false;
+        service.maintenance(); // retry interval not over yet
+        assertFalse(service.isKnown());
+        advance(RETRY);
+        service.maintenance();
+        assertTrue(service.isKnown());
+        assertEquals(Access.ALLOWED, service.check(ALICE).access());
+    }
+
+    @Test
+    void failOpenLogsThatAccessIsAllowed() {
+        storage.down = true;
+        BanService service = service(false, false, 0);
+        service.start();
+        drain();
+        assertEquals(Access.ALLOWED, service.check(ALICE).access());
+        assertTrue(warnings.get(0).contains("ALLOWED"), warnings.get(0));
+    }
+
+    @Test
+    void aStaleCacheCountsAsUnknownWhenStalenessIsLimited() {
+        BanService service = service(true, true, 60_000);
+        service.start();
+        drain();
+        assertEquals(Access.ALLOWED, service.check(ALICE).access());
+        storage.down = true;
+        advance(61_000);
+        service.maintenance();
+        assertEquals(Access.UNAVAILABLE, service.check(ALICE).access());
+    }
+
+    // ------------------------------------------------------------------ never losing a ban
+
+    @Test
+    void aBanIsEnforcedAtOnceAndWrittenInTheBackground() {
+        BanService service = started();
+        service.ban(ban(ALICE, "Alice", 60_000));
+        assertEquals(Access.BANNED, service.check(ALICE).access(), "enforced before the write");
+        assertFalse(storage.active.containsKey(ALICE));
+        drain();
+        assertTrue(storage.active.containsKey(ALICE));
+    }
+
+    @Test
+    void aBanIssuedWhileTheDatabaseIsDownSurvivesARestart() throws Exception {
+        BanService service = started();
+        storage.down = true;
+        service.ban(ban(ALICE, "Alice", 3_600_000));
+        drain();
+        assertEquals(Access.BANNED, service.check(ALICE).access());
+        assertEquals(1, service.status().pendingWrites());
+        assertTrue(Files.exists(dir.resolve("pending.bin")), "journalled while stuck");
+        service.close();
+
+        // Restart with the database still down: the ban is still enforced.
+        BanService restarted = service(false, true, 0);
+        restarted.start();
+        drain();
+        assertEquals(Access.BANNED, restarted.check(ALICE).access());
+
+        storage.down = false;
+        advance(RETRY);
+        restarted.maintenance();
+        assertTrue(storage.active.containsKey(ALICE));
+        assertEquals(0, restarted.status().pendingWrites());
+        assertFalse(Files.exists(dir.resolve("pending.bin")), "journal removed once written");
+    }
+
+    @Test
+    void queuedWritesWinOverWhatTheDatabaseStillSays() {
+        BanService service = started();
+        storage.writesDown = true;
+        service.ban(ban(ALICE, "Alice", 3_600_000));
+        drain();
+        advance(REFRESH);
+        service.maintenance(); // refresh reads a database without the ban
+        assertEquals(Access.BANNED, service.check(ALICE).access());
+        assertTrue(events.isEmpty(), events.toString());
+    }
+
+    @Test
+    void writesAreRetriedOnlyAfterTheRetryInterval() {
+        BanService service = started();
+        storage.writesDown = true;
+        service.ban(ban(ALICE, "Alice", 3_600_000));
+        drain();
+        storage.writesDown = false;
+        service.maintenance();
+        assertFalse(storage.active.containsKey(ALICE));
+        advance(RETRY);
+        service.maintenance();
+        assertTrue(storage.active.containsKey(ALICE));
+    }
+
+    // ------------------------------------------------------------------ expiry
+
+    /** 1.1.x never restored online players at expiry; the service reports it as it happens. */
+    @Test
+    void expiredBansAreLiftedAndReported() {
+        BanService service = started();
+        service.ban(ban(ALICE, "Alice", 10_000));
+        drain();
+        advance(9_999);
+        service.maintenance();
+        assertEquals(Access.BANNED, service.check(ALICE).access());
+        advance(1);
+        assertEquals(Access.ALLOWED, service.check(ALICE).access(), "expired bans stop applying at once");
+        service.maintenance();
+        assertEquals(List.of("lifted Alice EXPIRED"), events);
+        assertEquals(List.of("Alice:EXPIRED:null"), storage.lifts);
+        assertFalse(storage.active.containsKey(ALICE));
+    }
+
+    @Test
+    void unbanningAnExpiredBanRecordsItAsExpired() {
+        BanService service = started();
+        service.ban(ban(ALICE, "Alice", 10_000));
+        drain();
+        advance(20_000);
+        assertTrue(service.unban(ALICE, LiftType.PARDONED, "Admin", null).isEmpty());
+        drain();
+        assertEquals(List.of("Alice:EXPIRED:null"), storage.lifts);
+    }
+
+    @Test
+    void unbanAndChangeExpiry() {
+        BanService service = started();
+        service.ban(ban(ALICE, "Alice", 10_000));
+        service.setExpiry(ALICE, Ban.PERMANENT);
+        drain();
+        assertTrue(storage.active.get(ALICE).isPermanent());
+        assertTrue(service.unban(ALICE, LiftType.REVIVED, "Bob", "revive item").isPresent());
+        drain();
+        assertEquals(List.of("Alice:REVIVED:Bob"), storage.lifts);
+        assertTrue(service.unban(ALICE, LiftType.PARDONED, "Admin", null).isEmpty());
+        assertTrue(service.setExpiry(ALICE, 5).isEmpty());
+    }
+
+    // ------------------------------------------------------------------ other servers
+
+    @Test
+    void refreshPicksUpBansFromOtherServers() {
+        BanService service = started();
+        long now = clock.get();
+        storage.active.put(BOB, Ban.simple(BOB, "Bob", now, now + 3_600_000, BanSource.ADMIN, null, "Admin"));
+        advance(REFRESH);
+        service.maintenance();
+        assertEquals(Access.BANNED, service.check(BOB).access());
+        assertEquals(List.of("discovered Bob"), events);
+
+        storage.active.remove(BOB);
+        advance(REFRESH);
+        service.maintenance();
+        assertEquals(Access.ALLOWED, service.check(BOB).access());
+        assertEquals(List.of("discovered Bob", "lifted Bob OTHER remote"), events);
+    }
+
+    @Test
+    void readOnlyClientsIgnoreExpiredRowsAndCannotWrite() {
+        long now = clock.get();
+        storage.active.put(BOB, Ban.simple(BOB, "Bob", now - 20_000, now - 10_000, BanSource.DEATH, null, null));
+        BanService service = service(true, true, 0);
+        service.start();
+        drain();
+        for (int i = 0; i < 3; i++) {
+            advance(REFRESH);
+            service.maintenance();
+        }
+        assertTrue(events.isEmpty(), events.toString());
+        assertTrue(storage.active.containsKey(BOB), "a read-only client never deletes");
+        assertThrows(IllegalStateException.class, () -> service.ban(ban(ALICE, "Alice", 1_000)));
+    }
+
+    @Test
+    void usesTheStorageClock() {
+        storage.clockSkewMs = 120_000;
+        BanService service = started();
+        assertEquals(clock.get() + 120_000, service.now());
+        assertEquals(120_000, service.status().clockOffsetMs());
+    }
+
+    // ------------------------------------------------------------------ misc
+
+    @Test
+    void spectatorBansDoNotKeepPlayersOut() {
+        BanService service = started();
+        long now = clock.get();
+        service.ban(new Ban(ALICE, "Alice", now, now + 60_000, BanSource.DEATH, BanMode.SPECTATOR, 0, null, null,
+                null));
+        assertEquals(Access.ALLOWED, service.check(ALICE).access());
+        assertTrue(service.activeBan(ALICE).isPresent());
+    }
+
+    @Test
+    void nameLookupsComeFromTheCache() throws Exception {
+        BanService service = started();
+        service.ban(ban(ALICE, "Alice", 60_000));
+        service.updateStats(BOB, "Bobby", s -> s.withFirstJoin(clock.get()));
+        drain();
+        assertEquals(List.of("Alice"), service.namesStartingWith("al", 10));
+        assertEquals(List.of("Alice", "Bobby"), service.namesStartingWith("", 10));
+        assertEquals(List.of("Alice"), service.namesStartingWith("", 1));
+        assertEquals(ALICE, service.findPlayer("ALICE").get().orElseThrow().uuid());
+        assertTrue(storage.calls.stream().noneMatch(c -> c.startsWith("findPlayerByName")));
+        assertEquals(ALICE, service.activeBan("alice").orElseThrow().uuid());
+    }
+
+    @Test
+    void unchangedStatsAreNotWritten() {
+        BanService service = started();
+        PlayerStats first = service.updateStats(ALICE, "Alice", s -> s.withLives(3, 1));
+        drain();
+        int writes = (int) storage.calls.stream().filter(c -> c.startsWith("savePlayer")).count();
+        assertEquals(first, service.updateStats(ALICE, "Alice", s -> s));
+        drain();
+        assertEquals(writes, storage.calls.stream().filter(c -> c.startsWith("savePlayer")).count());
+        assertEquals(3, service.stats(ALICE).orElseThrow().lives());
+    }
+
+    @Test
+    void killerRewardCooldownSeesQueuedDeaths() throws Exception {
+        BanService service = started();
+        storage.writesDown = true;
+        service.recordDeath(new DeathRecord(ALICE, "Alice", 5_000, null, "PLAYER", "Bob", BOB, true, 2, false,
+                false, 0));
+        drain();
+        var future = service.lastKillerReward(BOB, ALICE);
+        drain();
+        assertEquals(5_000L, future.get());
+    }
+
+    @Test
+    void queriesFailCleanlyWhileDisconnected() {
+        storage.down = true;
+        BanService service = service(false, true, 0);
+        service.start();
+        drain();
+        var future = service.history(ALICE, 5);
+        drain();
+        assertTrue(future.isCompletedExceptionally());
+    }
+
+    @Test
+    void storageThreadRunsMaintenanceAndStops() throws Exception {
+        StorageThread thread = new StorageThread("test-storage");
+        BanService service = new BanService(storage, thread, System::currentTimeMillis, log,
+                new BanService.Options(false, REFRESH, RETRY, 0), true, null);
+        service.start();
+        thread.startMaintenance(service, 10);
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (!service.isKnown() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        assertTrue(service.isKnown());
+        assertTrue(thread.stop(5_000));
+        service.ban(ban(ALICE, "Alice", 60_000)); // after stop: queued, not rejected
+        service.close();
+        assertTrue(storage.active.containsKey(ALICE), "close() flushes what is queued");
+    }
+}
