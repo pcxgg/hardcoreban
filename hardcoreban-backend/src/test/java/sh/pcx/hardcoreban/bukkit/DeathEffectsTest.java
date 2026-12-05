@@ -95,4 +95,29 @@ class DeathEffectsTest extends PluginTestSupport {
         assertTrue(banned(alice.getUniqueId()));
         assertEquals(List.of(), arena.strikes);
     }
+
+    @Test
+    void thePlayerListShowsLivesAndIsResetOnDisable() throws IOException {
+        configure("lives:\n  enabled: false", "lives:\n  enabled: true",
+                "    player-list: false", "    player-list: true");
+        PlayerMock alice = inArena("Alice");
+        server.getScheduler().performTicks(21);
+        assertEquals("3❤ Alice", plain(alice.playerListName()));
+
+        alice.setHealth(0);
+        alice.respawn();
+        server.getScheduler().performTicks(21);
+        assertEquals("2❤ Alice", plain(alice.playerListName()));
+
+        server.getPluginManager().disablePlugin(plugin);
+        assertEquals("Alice", alice.getPlayerListName());
+    }
+
+    @Test
+    void thePlayerListIsLeftAloneByDefault() throws IOException {
+        configure("lives:\n  enabled: false", "lives:\n  enabled: true");
+        PlayerMock alice = inArena("Alice");
+        server.getScheduler().performTicks(21);
+        assertEquals("Alice", alice.getPlayerListName());
+    }
 }

@@ -43,6 +43,12 @@ bossbar-spectator: "<white>Spectating: <time> left"
 bossbar-combat: "<red>In combat: <time>"
 bossbar-grace: "<green>New player protection: <time> left"
 
+# In front of each name in the player list (effects.lives-prefix.player-list). The player's
+# name follows it. <lives>, <max>.
+lives-prefix: "<red><lives>❤</red> "
+# The same while the player is a spectator (spectator-mode).
+lives-prefix-spectator: "<gray>☠</gray> "
+
 # Kick screen for a ban issued with /hardcoreban ban. <time>, <reason>, <by>.
 admin-ban-kick: "<red>You have been banned from hardcore mode for <time>.<newline><gray>Reason: <reason>"
 

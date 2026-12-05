@@ -34,6 +34,13 @@ public interface Text {
     /** A hidden boss bar for {@code player}. */
     BossBarHandle bossBar(Player player);
 
+    /**
+     * Sets the name shown in the player list. Call on the player's entity thread.
+     *
+     * @param template null to show the player's own name again
+     */
+    void playerListName(Player player, String template, Map<String, String> placeholders);
+
     /** Sets an item's display name and lore lines (not italic unless the template says so). */
     void decorate(ItemMeta meta, String nameTemplate, List<String> loreTemplates, Map<String, String> placeholders);
 

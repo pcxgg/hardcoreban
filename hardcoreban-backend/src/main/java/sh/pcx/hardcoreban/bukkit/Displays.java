@@ -18,8 +18,8 @@ import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.time.DurationFormatter;
 
 /**
- * The action-bar lives counter and the boss bar for countdowns (spectator time, combat tag,
- * grace period). Every online player has one refresh loop on their own entity scheduler, so
+ * The action-bar lives counter, the boss bar for countdowns (spectator time, combat tag,
+ * grace period) and the lives prefix in the player list. Every online player has one refresh loop on their own entity scheduler, so
  * it is Folia-safe; the loop only reads the ban cache and the combat tracker and never writes.
  * Settings and per-player preferences are read on every refresh, so a reload or
  * {@code /hardcoreban display} applies within one period.
@@ -39,6 +39,8 @@ public final class Displays {
     private final class Session {
         final Player player;
         final BossBarHandle bar;
+        /** What the player-list name was last set from; null while it is the plain name. */
+        String listName;
 
         Session(Player player) {
             this.player = player;
@@ -137,6 +139,8 @@ public final class Displays {
                     Messages.placeholders("lives", String.valueOf(lives), "max", String.valueOf(max)));
         }
 
+        drawListName(session, settings, stats, ban.orElse(null), now);
+
         Shown shown = displays.bossBar() && wants(stats == null ? null : stats.bossBar())
                 ? countdown(settings, ban.orElse(null), stats, uuid, now) : null;
         if (shown == null) {
@@ -155,6 +159,41 @@ public final class Displays {
         };
         session.bar.show(plugin.messages().get(key), Messages.placeholders("time",
                 DurationFormatter.format(shown.remainingMs())), shown.progress(), bar.color(), bar.style());
+    }
+
+    /**
+     * The {@code lives-prefix} message in front of the name in the player list, or the
+     * {@code lives-prefix-spectator} one while the player serves a spectator-mode ban. Only
+     * sent when it changes. Entity thread.
+     */
+    private void drawListName(Session session, PaperSettings settings, PlayerStats stats, Ban ban, long now) {
+        Player player = session.player;
+        String template = null;
+        java.util.Map<String, String> placeholders = java.util.Map.of();
+        if (settings.effects().livesInPlayerList() && settings.lives().enabled()
+                && !player.hasPermission(Enforcement.BYPASS_PERMISSION)) {
+            RankSettings rank = plugin.enforcement().rankOf(player);
+            boolean spectator = ban != null && ban.mode() == BanMode.SPECTATOR;
+            template = plugin.messages().get(spectator ? "lives-prefix-spectator" : "lives-prefix") + "<player>";
+            placeholders = livesPlaceholders(settings, rank, stats, player, now);
+        }
+        String key = template == null ? null : template + '\u0000' + placeholders;
+        if (java.util.Objects.equals(key, session.listName)) {
+            return;
+        }
+        plugin.text().playerListName(player, template, placeholders);
+        session.listName = key;
+    }
+
+    /**
+     * {@code <lives>}, {@code <max>} and {@code <player>} for the lives prefix, with
+     * regeneration applied up to now. For the player-list name and for placeholders.
+     */
+    public java.util.Map<String, String> livesPlaceholders(PaperSettings settings, RankSettings rank,
+                                                           PlayerStats stats, Player player, long now) {
+        int lives = currentLives(settings, rank, stats, player.getUniqueId(), player.getName(), now);
+        return Messages.placeholders("lives", String.valueOf(lives),
+                "max", String.valueOf(DeathRules.maxLives(settings.lives(), rank)), "player", player.getName());
     }
 
     /** The countdown the boss bar shows now, null for none. */
@@ -207,8 +246,12 @@ public final class Displays {
     private void hide(Session session) {
         try {
             session.bar.hide();
+            if (session.listName != null) {
+                session.listName = null;
+                plugin.text().playerListName(session.player, null, java.util.Map.of());
+            }
         } catch (RuntimeException e) {
-            plugin.log().debug("Could not hide the boss bar of " + session.player.getName() + ": " + e);
+            plugin.log().debug("Could not reset the displays of " + session.player.getName() + ": " + e);
         }
     }
 

@@ -106,6 +106,11 @@ final class PaperText implements Text {
     }
 
     @Override
+    public void playerListName(Player player, String template, Map<String, String> placeholders) {
+        player.playerListName(template == null ? null : render(template, placeholders));
+    }
+
+    @Override
     public void decorate(ItemMeta meta, String nameTemplate, List<String> loreTemplates,
                          Map<String, String> placeholders) {
         meta.displayName(item(nameTemplate, placeholders));

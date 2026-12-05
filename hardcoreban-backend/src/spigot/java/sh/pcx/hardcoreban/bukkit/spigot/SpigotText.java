@@ -118,6 +118,11 @@ final class SpigotText implements Text {
     }
 
     @Override
+    public void playerListName(Player player, String template, Map<String, String> placeholders) {
+        player.setPlayerListName(template == null ? null : LEGACY.serialize(render(template, placeholders)));
+    }
+
+    @Override
     public void decorate(ItemMeta meta, String nameTemplate, List<String> loreTemplates,
                          Map<String, String> placeholders) {
         // Spigot turns legacy text that starts with a colour into a non-italic name.
