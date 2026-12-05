@@ -24,13 +24,14 @@ import sh.pcx.hardcoreban.common.world.WorldMatcher;
  * @param gracePeriodMs  deaths in a player's first this-many milliseconds do not count; 0 = off
  * @param deathCauses    which kinds of death count
  * @param combatLog      leaving while in combat counts as a death (off by default)
+ * @param spectatorMode  death bans keep the player online as a spectator (off by default)
  */
 public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
                             int kickDelayTicks, String resetGameMode, boolean failClosed,
                             boolean debug, StorageSettings storage, LivesSettings lives,
                             KillerRewardSettings killerReward, EscalationSettings escalation,
                             List<RankSettings> ranks, long gracePeriodMs, DeathCauseFilter deathCauses,
-                            CombatLogSettings combatLog) {
+                            CombatLogSettings combatLog, SpectatorSettings spectatorMode) {
 
     /** Current {@code config-version}. 1.1.x files have none. */
     public static final int CONFIG_VERSION = 2;
@@ -74,6 +75,7 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                 RankSettings.read(reader),
                 grace,
                 DeathCauseFilter.read(reader),
-                CombatLogSettings.read(reader));
+                CombatLogSettings.read(reader),
+                SpectatorSettings.read(reader));
     }
 }

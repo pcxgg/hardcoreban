@@ -27,6 +27,19 @@ death:
   # Ticks from death to kick (20 ticks = 1 second).
   kick-delay-ticks: 60
 
+# Spectator mode: instead of being kicked and kept out, a player whose death bans stays
+# online as a spectator until the ban ends, also after a relog. Bans made with
+# /hardcoreban ban still keep the player out. A Velocity proxy lets these players through.
+spectator-mode:
+  enabled: false
+  # Where the player is put back into the game when the time is up:
+  # death (where they died), spawn (spawn of the first hardcore world), bed (their bed or
+  # respawn anchor), stay (wherever they flew to) or location (the location below).
+  # death and bed fall back to spawn when unknown.
+  restore-at: "death"
+  # Used with restore-at: location. "<world> <x> <y> <z>" or "<world> <x> <y> <z> <yaw> <pitch>".
+  location: "world 0 100 0"
+
 # Game mode a player gets back when they return after their ban: SURVIVAL, ADVENTURE or
 # CREATIVE. Only players HardcoreBan itself put into spectator mode are changed; staff who
 # are in spectator mode are never touched.

@@ -21,6 +21,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import sh.pcx.hardcoreban.bukkit.Enforcement;
 import sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.platform.AsyncCompleter;
@@ -201,7 +202,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
     private void check(CommandSender sender, String label, String[] args) {
         Consumer<KnownPlayer> show = target -> {
             Optional<Ban> ban = plugin.service().activeBan(target.uuid());
-            if (ban.isPresent() && ban.get().keepsOut()) {
+            if (ban.isPresent()) {
                 Map<String, String> placeholders = new java.util.LinkedHashMap<>(
                         plugin.enforcement().banPlaceholders(ban.get()));
                 placeholders.put("player", ban.get().name());
@@ -235,7 +236,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             }
         }
         BanService service = plugin.service();
-        List<Ban> bans = service.activeBans().stream().filter(Ban::keepsOut).toList();
+        List<Ban> bans = service.activeBans();
         if (bans.isEmpty()) {
             send(sender, "list-empty");
             return;
@@ -247,7 +248,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         long now = service.now();
         for (Ban ban : bans.subList((page - 1) * PAGE_SIZE, Math.min(bans.size(), page * PAGE_SIZE))) {
             send(sender, "list-entry", "player", ban.name(), "time", DurationFormatter.format(ban.remainingMillis(now)),
-                    "source", sourceName(ban.source()));
+                    "source", Enforcement.describe(ban));
         }
     }
 
@@ -542,7 +543,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
     }
 
     private List<String> pageNumbers(String prefix) {
-        long count = plugin.service().activeBans().stream().filter(Ban::keepsOut).count();
+        long count = plugin.service().activeBans().size();
         int pages = (int) Math.max(1, (count + PAGE_SIZE - 1) / PAGE_SIZE);
         List<String> out = new ArrayList<>();
         for (int i = 1; i <= pages && out.size() < MAX_COMPLETIONS; i++) {

@@ -10,6 +10,7 @@ import java.util.function.Function;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreBanEvent;
@@ -17,6 +18,7 @@ import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreLifeLostEvent;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreUnbanEvent;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
+import sh.pcx.hardcoreban.common.config.SpectatorSettings;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanMode;
 import sh.pcx.hardcoreban.common.model.BanSource;
@@ -151,8 +153,9 @@ public final class Enforcement implements BanService.Listener {
         BanService service = service();
         Location location = player.getLocation();
         DeathInfo info = new DeathInfo(death.cause(), world, location.getX(), location.getY(), location.getZ());
+        BanMode mode = settings.spectatorMode().enabled() ? BanMode.SPECTATOR : BanMode.BAN;
         Ban proposed = new Ban(player.getUniqueId(), player.getName(), now, outcome.duration().expiryFrom(now),
-                combatLog ? BanSource.COMBAT_LOG : BanSource.DEATH, BanMode.BAN, outcome.banLevel(), null,
+                combatLog ? BanSource.COMBAT_LOG : BanSource.DEATH, mode, outcome.banLevel(), null,
                 combatLog ? "combat log" : "death", info);
 
         if (outcome.livesLeft() == 0) {
@@ -166,21 +169,31 @@ public final class Enforcement implements BanService.Listener {
         Ban ban = issued.get();
         plugin.log().info(player.getName() + (combatLog ? " left while in combat in " : " died in ") + world
                 + " (" + death.cause() + ") and is banned for " + DurationFormatter.format(ban.durationMillis())
-                + (ban.banLevel() > 0 ? " (ban level " + ban.banLevel() + ")" : ""));
+                + (ban.banLevel() > 0 ? " (ban level " + ban.banLevel() + ")" : "")
+                + (ban.mode() == BanMode.SPECTATOR ? " as a spectator" : ""));
+        boolean spectatorBan = ban.mode() == BanMode.SPECTATOR;
 
         if (known) {
             PlayerStats before = service.stats(player.getUniqueId()).orElse(null);
             // Whether this plugin or the server's own hardcore mode puts the player into
             // spectator, the plugin owns that state now and restores it when the ban ends.
-            // A combat logger left in their own game mode and has nothing to restore.
-            service.updateStats(player.getUniqueId(), player.getName(),
-                    current -> outcome.stats().withPluginSpectator(!combatLog || current.pluginSpectator()));
+            // A combat logger left in their own game mode and has nothing to restore, unless
+            // they serve the ban as a spectator: they become one when they return.
+            service.updateStats(player.getUniqueId(), player.getName(), current -> outcome.stats()
+                    .withPluginSpectator(!combatLog || spectatorBan || current.pluginSpectator()));
             recordDeath(player, death, combatLog, outcome, before, now);
         } else {
             plugin.log().warn("The ban of " + player.getName() + " is enforced, but their player record could not "
                     + "be updated because the ban database has not been read yet");
         }
         if (combatLog) {
+            return;
+        }
+        if (spectatorBan) {
+            // Stays online; the ban's end (or a pardon or revive) puts them back into the game.
+            plugin.text().send(player, plugin.messages().get("spectator-death"),
+                    Messages.placeholders("time", DurationFormatter.format(ban.durationMillis())));
+            player.setGameMode(GameMode.SPECTATOR);
             return;
         }
 
@@ -271,6 +284,17 @@ public final class Enforcement implements BanService.Listener {
      * one gets their game mode back if the server's hardcore mode made them a spectator.
      */
     public void onRespawn(Player player) {
+        Optional<Ban> active = service().activeBan(player.getUniqueId());
+        if (active.isPresent() && active.get().mode() == BanMode.SPECTATOR) {
+            // Respawning must not end the spectator time, on servers without vanilla hardcore too.
+            respawnRestore.remove(player.getUniqueId());
+            plugin.scheduler().runForEntityLater(player, () -> {
+                if (player.isOnline() && isSpectatorBanned(player)) {
+                    player.setGameMode(GameMode.SPECTATOR);
+                }
+            }, null, 1);
+            return;
+        }
         if (!respawnRestore.remove(player.getUniqueId())) {
             return;
         }
@@ -366,7 +390,33 @@ public final class Enforcement implements BanService.Listener {
             }, null);
             return;
         }
+        Optional<Ban> active = service.activeBan(player.getUniqueId());
+        if (active.isPresent() && active.get().mode() == BanMode.SPECTATOR) {
+            // Spectator mode survives a relog: back into spectator until the time is up.
+            enterSpectator(player, active.get(), "spectator-join");
+            return;
+        }
         restoreIfNeeded(player);
+    }
+
+    /** Whether the player has an active ban served as a spectator. Any thread. */
+    public boolean isSpectatorBanned(Player player) {
+        return service().activeBan(player.getUniqueId()).map(ban -> ban.mode() == BanMode.SPECTATOR).orElse(false);
+    }
+
+    /**
+     * Puts a player with a spectator-mode ban into spectator and tells them how long it lasts.
+     * Player's entity thread.
+     */
+    private void enterSpectator(Player player, Ban ban, String messageKey) {
+        if (player.getGameMode() != GameMode.SPECTATOR) {
+            player.setGameMode(GameMode.SPECTATOR);
+        }
+        plugin.text().send(player, plugin.messages().get(messageKey), banPlaceholders(ban));
+        BanService service = service();
+        if (service.isKnown() && !service.stats(player.getUniqueId()).map(PlayerStats::pluginSpectator).orElse(false)) {
+            service.updateStats(player.getUniqueId(), player.getName(), s -> s.withPluginSpectator(true));
+        }
     }
 
     /**
@@ -381,15 +431,96 @@ public final class Enforcement implements BanService.Listener {
         if (stats == null || !stats.pluginSpectator() || service.activeBan(uuid).isPresent()) {
             return;
         }
-        if (player.getGameMode() == GameMode.SPECTATOR) {
-            GameMode mode = GameMode.valueOf(plugin.settings().resetGameMode());
+        if (player.getGameMode() != GameMode.SPECTATOR) {
+            service.updateStats(uuid, player.getName(), s -> s.withPluginSpectator(false));
+            return;
+        }
+        GameMode mode = GameMode.valueOf(plugin.settings().resetGameMode());
+        Runnable restore = () -> {
+            // The flag is only cleared once the player is back, so a player who leaves during
+            // the teleport is restored on their next join.
+            if (!player.isOnline() || service.activeBan(uuid).isPresent()
+                    || !service.stats(uuid).map(PlayerStats::pluginSpectator).orElse(false)) {
+                return;
+            }
+            service.updateStats(uuid, player.getName(), s -> s.withPluginSpectator(false));
+            if (player.getGameMode() != GameMode.SPECTATOR) {
+                return;
+            }
             player.setGameMode(mode);
             plugin.text().send(player, plugin.messages().get("gamemode-reset"),
                     Messages.placeholders("gamemode", mode.name().toLowerCase(Locale.ROOT)));
             plugin.log().info("Restored " + player.getName() + " to " + mode.name().toLowerCase(Locale.ROOT)
                     + " after their hardcore ban");
+        };
+        Location target = plugin.settings().spectatorMode().enabled() && !player.isDead()
+                ? restoreLocation(player, plugin.settings().spectatorMode()) : null;
+        if (target == null) {
+            restore.run();
+        } else {
+            // Moved first and switched over once there, so a survival player never falls or
+            // stands inside a block while the chunk loads.
+            plugin.platform().teleport(player, target, restore);
         }
-        service.updateStats(uuid, player.getName(), s -> s.withPluginSpectator(false));
+    }
+
+    /**
+     * Where a spectator-mode player is put back into the game, null to leave them where they
+     * are. Player's entity thread.
+     */
+    Location restoreLocation(Player player, SpectatorSettings spectator) {
+        return switch (spectator.restoreAt()) {
+            case STAY -> null;
+            case DEATH -> {
+                Location death = lastDeathLocation(player);
+                yield death != null ? death : hardcoreSpawn(player);
+            }
+            case BED -> {
+                Location bed = null;
+                try {
+                    bed = player.getRespawnLocation();
+                } catch (RuntimeException e) {
+                    plugin.log().debug("Could not read the respawn point of " + player.getName() + ": " + e);
+                }
+                yield bed != null ? bed : hardcoreSpawn(player);
+            }
+            case SPAWN -> hardcoreSpawn(player);
+            case LOCATION -> {
+                SpectatorSettings.Place place = spectator.location();
+                World world = place == null ? null : Bukkit.getWorld(place.world());
+                if (world == null) {
+                    plugin.log().warn("spectator-mode.location names a world that is not loaded; using the spawn");
+                    yield hardcoreSpawn(player);
+                }
+                yield new Location(world, place.x(), place.y(), place.z(), place.yaw(), place.pitch());
+            }
+        };
+    }
+
+    /** The player's last death point, null if unknown, in an unloaded world or in the void. */
+    private Location lastDeathLocation(Player player) {
+        Location death;
+        try {
+            death = player.getLastDeathLocation();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (death == null || death.getWorld() == null || death.getY() < death.getWorld().getMinHeight()) {
+            return null;
+        }
+        return death;
+    }
+
+    /** The spawn of the first loaded hardcore world, else the main world's spawn. */
+    private Location hardcoreSpawn(Player player) {
+        for (String name : plugin.settings().worlds().worlds()) {
+            World world = Bukkit.getWorld(name);
+            if (world != null) {
+                return world.getSpawnLocation();
+            }
+        }
+        java.util.List<World> worlds = Bukkit.getWorlds();
+        return worlds.isEmpty() ? player.getWorld().getSpawnLocation() : worlds.get(0).getSpawnLocation();
     }
 
     // ------------------------------------------------------------------ BanService.Listener
@@ -412,6 +543,17 @@ public final class Enforcement implements BanService.Listener {
     @Override
     public void banDiscovered(Ban ban) {
         if (!ban.keepsOut()) {
+            plugin.scheduler().runGlobal(() -> {
+                Player player = Bukkit.getPlayer(ban.uuid());
+                if (player != null) {
+                    plugin.scheduler().runForEntity(player, () -> {
+                        Optional<Ban> active = service().activeBan(player.getUniqueId());
+                        if (player.isOnline() && active.isPresent() && active.get().mode() == BanMode.SPECTATOR) {
+                            enterSpectator(player, active.get(), "spectator-join");
+                        }
+                    }, null);
+                }
+            });
             return;
         }
         plugin.scheduler().runGlobal(() -> {
@@ -435,7 +577,12 @@ public final class Enforcement implements BanService.Listener {
                 "time", DurationFormatter.format(ban.remainingMillis(service().now())),
                 "reason", ban.reason() == null ? "-" : ban.reason(),
                 "by", ban.bannedBy() == null ? "-" : ban.bannedBy(),
-                "source", sourceName(ban.source()));
+                "source", describe(ban));
+    }
+
+    /** The ban's source, marked when it is served as a spectator: "death, spectator". */
+    public static String describe(Ban ban) {
+        return sourceName(ban.source()) + (ban.mode() == BanMode.SPECTATOR ? ", spectator" : "");
     }
 
     static String sourceName(BanSource source) {

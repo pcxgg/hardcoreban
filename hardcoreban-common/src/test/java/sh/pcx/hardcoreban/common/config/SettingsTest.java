@@ -136,4 +136,34 @@ class SettingsTest {
         assertEquals(1, reader.integer("d", 1, 0, 10));
         assertEquals(1, reader.problems().size());
     }
+
+    @Test
+    void spectatorModeIsOffByDefaultAndReadsItsRestorePlace() {
+        PaperSettings defaults = PaperSettings.read(new ConfigReader(source()));
+        assertFalse(defaults.spectatorMode().enabled());
+        assertEquals(SpectatorSettings.RestoreAt.DEATH, defaults.spectatorMode().restoreAt());
+
+        ConfigReader reader = new ConfigReader(source(
+                "spectator-mode.enabled", true,
+                "spectator-mode.restore-at", "Location",
+                "spectator-mode.location", "lobby 10.5 64 -3 90 0"));
+        SpectatorSettings spectator = PaperSettings.read(reader).spectatorMode();
+        assertTrue(spectator.enabled());
+        assertEquals(SpectatorSettings.RestoreAt.LOCATION, spectator.restoreAt());
+        assertEquals(new SpectatorSettings.Place("lobby", 10.5, 64, -3, 90, 0), spectator.location());
+        assertEquals(List.of(), reader.problems());
+    }
+
+    @Test
+    void badSpectatorRestorePlacesFallBack() {
+        ConfigReader reader = new ConfigReader(source("spectator-mode.restore-at", "home"));
+        assertEquals(SpectatorSettings.RestoreAt.DEATH, PaperSettings.read(reader).spectatorMode().restoreAt());
+        assertEquals(1, reader.problems().size());
+
+        reader = new ConfigReader(source("spectator-mode.restore-at", "location",
+                "spectator-mode.location", "world 1 two 3"));
+        SpectatorSettings spectator = PaperSettings.read(reader).spectatorMode();
+        assertEquals(SpectatorSettings.RestoreAt.SPAWN, spectator.restoreAt());
+        assertTrue(reader.problems().get(0).startsWith("spectator-mode.location:"), reader.problems().toString());
+    }
 }

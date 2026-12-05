@@ -15,6 +15,11 @@ kick-message: "<red>You died in hardcore mode! You are banned for <time>."
 # Login refused while banned. <time>: time left, <reason>: ban reason (may be empty).
 join-banned: "<red>You are still banned from hardcore mode for <time>."
 
+# A death started spectator-mode time (spectator-mode in config.yml). <time>: its length.
+spectator-death: "<red>You died in hardcore mode! You are a spectator for <time>."
+# A player joined (or was moved into spectator) while their spectator time runs. <time>: time left.
+spectator-join: "<yellow>You are a hardcore spectator for another <time>."
+
 # Sent when a player returns after their ban. <gamemode>: the game mode they got back.
 gamemode-reset: "<green>Your hardcore ban has expired. Your gamemode has been set to <gamemode>."
 

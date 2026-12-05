@@ -1,6 +1,8 @@
 package sh.pcx.hardcoreban.bukkit.platform;
 
 import java.lang.reflect.InvocationTargetException;
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -31,6 +33,16 @@ public interface Platform {
      */
     default boolean isStopping() {
         return false;
+    }
+
+    /**
+     * Moves the player, then runs {@code then} on the player's entity thread. Spigot teleports
+     * at once; Paper and Folia teleport asynchronously (Folia forbids a synchronous teleport into
+     * another region). Call on the player's entity thread.
+     */
+    default void teleport(Player player, Location to, Runnable then) {
+        player.teleport(to);
+        then.run();
     }
 
     /** Releases platform resources (audiences). Called once on disable. */

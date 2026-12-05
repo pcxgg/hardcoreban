@@ -1,6 +1,8 @@
 package sh.pcx.hardcoreban.bukkit.paper;
 
 import java.util.Set;
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import sh.pcx.hardcoreban.bukkit.platform.AsyncCompleter;
 import sh.pcx.hardcoreban.bukkit.platform.Platform;
@@ -40,6 +42,21 @@ public final class PaperPlatformFactory implements PlatformFactory {
                     // Server implementations without the method (test servers).
                     return false;
                 }
+            }
+
+            @Override
+            public void teleport(Player player, Location to, Runnable then) {
+                java.util.concurrent.CompletableFuture<Boolean> moving;
+                try {
+                    moving = player.teleportAsync(to);
+                } catch (RuntimeException e) {
+                    // Server implementations without asynchronous teleports (test servers);
+                    // every real Paper and Folia server has them.
+                    player.teleport(to);
+                    then.run();
+                    return;
+                }
+                moving.whenComplete((moved, error) -> scheduler.runForEntity(player, then, null));
             }
 
             @Override
