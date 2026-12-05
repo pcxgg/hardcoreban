@@ -134,10 +134,21 @@ public final class ReviveItems {
             return;
         }
         try {
-            Method method = meta.getClass().getMethod("setItemModel", NamespacedKey.class);
-            method.invoke(meta, model);
+            applyItemModel(meta, model);
+        } catch (NoSuchMethodException e) {
+            plugin.log().warn("revive.item.item-model needs Minecraft 1.21.4 or later; ignoring it");
         } catch (ReflectiveOperationException | RuntimeException e) {
-            plugin.log().debug("item-model is not supported by this server (needs 1.21.4 or later): " + e);
+            plugin.log().warn("Could not set revive.item.item-model: " + e);
         }
+    }
+
+    /**
+     * Calls ItemMeta#setItemModel reflectively. The method is looked up on the public ItemMeta
+     * interface, not on the meta's runtime class: Spigot's CraftMetaItem is package-private, so a
+     * Method taken from it cannot be invoked from here (IllegalAccessException).
+     */
+    static void applyItemModel(ItemMeta meta, NamespacedKey model) throws ReflectiveOperationException {
+        Method method = ItemMeta.class.getMethod("setItemModel", NamespacedKey.class);
+        method.invoke(meta, model);
     }
 }

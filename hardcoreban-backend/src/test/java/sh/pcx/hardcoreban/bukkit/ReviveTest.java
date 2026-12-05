@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -11,13 +12,16 @@ import java.util.List;
 import java.util.UUID;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Recipe;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreReviveEvent;
+import sh.pcx.hardcoreban.bukkit.hidden.HiddenMeta;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreUnbanEvent;
 import sh.pcx.hardcoreban.common.model.HistoryEntry;
 import sh.pcx.hardcoreban.common.model.LiftType;
@@ -197,5 +201,19 @@ class ReviveTest extends PluginTestSupport {
         star.setItemMeta(meta);
         assertFalse(plugin.reviveItems().isReviveItem(star));
         assertTrue(plugin.reviveItems().isReviveItem(plugin.reviveItems().create(1)));
+    }
+
+    @Test
+    void theItemModelIsSetThroughTheItemMetaInterface() throws ReflectiveOperationException {
+        // Spigot's meta class is package-private; HiddenMeta reproduces that.
+        ItemMeta real = new ItemStack(Material.NETHER_STAR).getItemMeta();
+        ItemMeta hidden = HiddenMeta.wrap(real);
+        assertThrows(IllegalAccessException.class,
+                () -> hidden.getClass().getMethod("setItemModel", NamespacedKey.class)
+                        .invoke(hidden, NamespacedKey.minecraft("totem_of_undying")));
+
+        ReviveItems.applyItemModel(hidden, NamespacedKey.minecraft("totem_of_undying"));
+
+        assertEquals(NamespacedKey.minecraft("totem_of_undying"), real.getItemModel());
     }
 }
