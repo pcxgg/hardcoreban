@@ -1,0 +1,12 @@
+name: HcbE2E
+version: '1'
+main: test.hcbe2e.E2EHelperPlugin
+api-version: '1.21'
+description: E2E test helper for HardcoreBan; never shipped
+commands:
+  hcbe2e:
+    description: E2E helper
+    permission: hcbe2e.use
+permissions:
+  hcbe2e.use:
+    default: op

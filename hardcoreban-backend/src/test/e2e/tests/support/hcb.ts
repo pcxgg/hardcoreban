@@ -1,0 +1,146 @@
+import { createHash } from 'node:crypto';
+import { poll, sleep } from '@plugwright/runner';
+import type { PlayerWrapper, ServerWrapper } from '@plugwright/runner';
+
+// Shared helpers for the HardcoreBan specs. The server is configured by the plugwright block
+// in hardcoreban-backend/build.gradle: hardcore world "world" (with its Nether and End),
+// ban-duration 15s, kick 60 ticks (3 s) after death, SQLite storage, debug logging.
+
+/** The configured death-ban length. */
+export const BAN_SECONDS = 15;
+/** death.kick-delay-ticks (60) in milliseconds. */
+export const KICK_DELAY_MS = 3_000;
+
+/** Flattens a kick reason (JSON text, an NBT component or plain text) to searchable text. */
+export function reasonText(reason: unknown): string {
+    return typeof reason === 'string' ? reason : JSON.stringify(reason);
+}
+
+/** Resolves with the kick reason of the player's current connection. */
+export function waitForKick(player: PlayerWrapper, timeoutMs: number): Promise<string> {
+    const bot = player.bot;
+    return new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => {
+            cleanup();
+            reject(new Error(`${player.username} was not kicked within ${timeoutMs} ms`));
+        }, timeoutMs);
+        const onKicked = (reason: unknown) => {
+            cleanup();
+            resolve(reasonText(reason));
+        };
+        const cleanup = () => {
+            clearTimeout(timer);
+            bot.removeListener('kicked', onKicked);
+        };
+        bot.on('kicked', onKicked);
+    });
+}
+
+/** Fails if the player is kicked within `ms`. */
+export async function expectNotKicked(player: PlayerWrapper, ms: number): Promise<void> {
+    let kicked: string | null = null;
+    const bot = player.bot;
+    const onKicked = (reason: unknown) => { kicked = reasonText(reason); };
+    bot.on('kicked', onKicked);
+    try {
+        await sleep(ms);
+    } finally {
+        bot.removeListener('kicked', onKicked);
+    }
+    if (kicked !== null) {
+        throw new Error(`${player.username} was kicked: ${kicked}`);
+    }
+}
+
+/**
+ * Kills the player with the vanilla /kill (a death in whatever world they are in). A player
+ * whose client has not reported itself loaded yet (just joined, or just changed dimension)
+ * cannot be damaged, so the kill is repeated until the client sees its death.
+ */
+export async function kill(server: ServerWrapper, player: PlayerWrapper): Promise<void> {
+    const bot = player.bot;
+    let died = false;
+    const onDeath = () => { died = true; };
+    bot.on('death', onDeath);
+    try {
+        for (let attempt = 0; attempt < 10 && !died; attempt++) {
+            await server.execute(`minecraft:kill ${player.username}`);
+            for (let i = 0; i < 10 && !died; i++) {
+                await sleep(100);
+            }
+        }
+    } finally {
+        bot.removeListener('death', onDeath);
+    }
+    if (!died) {
+        throw new Error(`${player.username} did not die from /kill`);
+    }
+}
+
+/** Sends the player to the Nether's roof-free middle, above the lava sea. */
+export async function sendToNether(server: ServerWrapper, player: PlayerWrapper): Promise<void> {
+    await server.execute(`minecraft:execute in minecraft:the_nether run tp ${player.username} 0 100 0`);
+    await poll(async () => {
+        const where = await server.execute(`hcbe2e where ${player.username}`);
+        return where.includes('_nether') ? true : undefined;
+    }, { timeout: 10_000, message: `${player.username} did not arrive in the Nether` });
+    // The client must have switched dimension too, or the kill can land mid-transfer.
+    await poll(() => (String(player.bot.game?.dimension ?? '').includes('nether') ? true : undefined), {
+        timeout: 10_000,
+        message: () => `${player.username}'s client is in ${player.bot.game?.dimension}`,
+    });
+}
+
+/** Runs a console command and returns its reply without legacy colour codes. */
+export async function run(server: ServerWrapper, command: string): Promise<string> {
+    return (await server.execute(command)).replace(/\u00a7[0-9a-fk-orx]/gi, '');
+}
+
+/** Grants (or revokes) a permission through the e2e helper plugin. */
+export async function setPermission(server: ServerWrapper, player: PlayerWrapper, permission: string,
+                                    value: boolean): Promise<void> {
+    const reply = await server.execute(`hcbe2e perm ${player.username} ${permission} ${value}`);
+    if (!reply.includes(`${permission}=${value}`)) {
+        throw new Error(`Could not set ${permission}=${value} on ${player.username}: ${reply}`);
+    }
+}
+
+export async function waitForGameMode(player: PlayerWrapper, mode: string, timeoutMs = 10_000): Promise<void> {
+    await poll(() => (player.bot.game?.gameMode === mode ? true : undefined), {
+        timeout: timeoutMs,
+        message: () => `${player.username} is in ${player.bot.game?.gameMode}, expected ${mode}`,
+    });
+}
+
+/**
+ * Tries to join again and returns the refusal, failing if the join succeeds.
+ * `player.rejoin` rejects with "Bot <name> was kicked: <reason>" when the login is refused.
+ */
+export async function expectJoinRefused(player: PlayerWrapper): Promise<string> {
+    const name = player.username;
+    try {
+        await player.rejoin({ timeout: 15_000 });
+    } catch (error) {
+        // A refused bot never logs in, so mineflayer never sets its username, and the next
+        // rejoin (which reconnects as bot.username) would come back as "Player". Put it back.
+        (player.bot as { username: string }).username = name;
+        return (error as Error).message;
+    }
+    throw new Error(`${player.username} was let back in`);
+}
+
+/** Dies in the hardcore world, is put into spectator and kicked: the 1.1.x flow. */
+export async function dieAndGetKicked(server: ServerWrapper, player: PlayerWrapper): Promise<string> {
+    const kicked = waitForKick(player, KICK_DELAY_MS + 15_000);
+    await kill(server, player);
+    return kicked;
+}
+
+/** The UUID an offline-mode server gives `name` (a version 3 UUID of "OfflinePlayer:<name>"). */
+export function offlineUuid(name: string): string {
+    const hash = createHash('md5').update(`OfflinePlayer:${name}`, 'utf8').digest();
+    hash[6] = (hash[6] & 0x0f) | 0x30;
+    hash[8] = (hash[8] & 0x3f) | 0x80;
+    const hex = hash.toString('hex');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}

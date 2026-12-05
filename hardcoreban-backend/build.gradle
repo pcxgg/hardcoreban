@@ -3,6 +3,8 @@ import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 plugins {
     id 'java'
     alias(libs.plugins.shadow)
+    // End-to-end tests on a real Paper 26.3 server; see the plugwright block at the end.
+    alias(libs.plugins.plugwright)
 }
 
 // The Spigot / Paper / Folia plugin: one jar for all three.
@@ -41,6 +43,8 @@ repositories {
 sourceSets {
     paper
     spigot
+    // E2E-only helper plugin (never shipped), staged next to HardcoreBan on the e2e server.
+    e2ePlugin
 }
 
 dependencies {
@@ -59,6 +63,8 @@ dependencies {
     spigotImplementation libs.adventure.platform.bukkit
     spigotImplementation libs.adventure.minimessage.spigot
     spigotImplementation libs.adventure.plain.spigot
+
+    e2ePluginCompileOnly libs.spigot.api
 
     // Tests run on the NEWEST server API (Paper 26.3, Adventure 5), which is what MockBukkit
     // mocks, with the paper source set on the classpath (MockBukkit is detected as Paper).
@@ -138,4 +144,56 @@ tasks.named('jar') {
 
 tasks.named('assemble') {
     dependsOn tasks.named('shadowJar')
+}
+
+// ------------------------------------------------------------------ end-to-end tests
+//
+// plugwright boots a real Paper 26.3 server with the shaded jar and drives it with mineflayer
+// bots. Specs live in src/test/e2e/tests; run them with
+//   ./gradlew :hardcoreban-backend:plugwrightTest
+// (reports in build/reports/plugwright/). The runner package is linked from a plugwright
+// checkout next to this repository (../plugwright, the pcxgg fork); see src/test/e2e/package.json.
+// Ports are overridable so several checkouts can run at once:
+//   ./gradlew :hardcoreban-backend:plugwrightTest -Pe2ePort=25570 -Pe2eRconPort=25580
+def e2ePort = (findProperty('e2ePort') ?: '25569') as int
+def e2eRconPort = (findProperty('e2eRconPort') ?: '25579') as int
+
+def e2eHelperJar = tasks.register('e2eHelperJar', Jar) {
+    archiveFileName = 'HcbE2E.jar'
+    destinationDirectory = layout.buildDirectory.dir('e2e-plugins')
+    from sourceSets.e2ePlugin.output
+}
+tasks.matching { it.name.startsWith('plugwright') && it.name != 'plugwrightInit' }.configureEach {
+    dependsOn e2eHelperJar
+}
+
+// The bundled config.yml with short timings, so a ban can run out within a test.
+def e2eConfig = providers.provider {
+    def text = file('src/main/resources/config.yml').getText('UTF-8')
+    ['ban-duration: "24h"': 'ban-duration: "15s"', 'debug: false': 'debug: true'].each { from, to ->
+        if (!text.contains(from)) {
+            throw new GradleException("e2e config: '${from}' is no longer in src/main/resources/config.yml")
+        }
+        text = text.replace(from, to)
+    }
+    text
+}
+
+plugwright {
+    testsDir.set(file('src/test/e2e'))
+    environments { envs ->
+        envs.create('local', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            // Paper 26.3 (Adventure 5), the newest server the jar supports. The pcxgg plugwright
+            // fork runs the bots on 26.3-capable mineflayer / minecraft-protocol forks.
+            spec.minecraftVersion.set('26.3')
+            spec.acceptEula.set(true)
+            spec.port.set(e2ePort)
+            spec.rconPort.set(e2eRconPort)
+            spec.jvmArgs.set(['-Xmx2G'])
+            spec.writeFiles { files ->
+                files.file('plugins/HardcoreBan/config.yml', e2eConfig.get())
+                files.file('plugins/HcbE2E.jar', e2eHelperJar.get().archiveFile.get().asFile)
+            }
+        }
+    }
 }
