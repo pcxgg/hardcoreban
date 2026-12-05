@@ -17,10 +17,20 @@ import sh.pcx.hardcoreban.common.world.WorldMatcher;
  * @param resetGameMode  Bukkit GameMode name restored after a ban ends
  * @param failClosed     deny logins while the ban database has never been read
  * @param debug          verbose logging
+ * @param lives          lives (off by default)
+ * @param killerReward   a killer gains a life (off by default)
+ * @param escalation     ban length by ban level (constant by default)
+ * @param ranks          permission-based overrides, highest priority first
+ * @param gracePeriodMs  deaths in a player's first this-many milliseconds do not count; 0 = off
+ * @param deathCauses    which kinds of death count
+ * @param combatLog      leaving while in combat counts as a death (off by default)
  */
 public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
                             int kickDelayTicks, String resetGameMode, boolean failClosed,
-                            boolean debug, StorageSettings storage) {
+                            boolean debug, StorageSettings storage, LivesSettings lives,
+                            KillerRewardSettings killerReward, EscalationSettings escalation,
+                            List<RankSettings> ranks, long gracePeriodMs, DeathCauseFilter deathCauses,
+                            CombatLogSettings combatLog) {
 
     /** Current {@code config-version}. 1.1.x files have none. */
     public static final int CONFIG_VERSION = 2;
@@ -46,6 +56,8 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
             gameMode = "SURVIVAL";
         }
 
+        long grace = reader.millisOrOff("grace-period", "0");
+
         return new PaperSettings(
                 duration,
                 worlds,
@@ -55,6 +67,13 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                 reader.bool("fail-closed", true),
                 reader.bool("debug", false),
                 StorageSettings.read(reader, StorageType.SQLITE,
-                        Set.of(StorageType.SQLITE, StorageType.MYSQL), 30));
+                        Set.of(StorageType.SQLITE, StorageType.MYSQL), 30),
+                LivesSettings.read(reader),
+                KillerRewardSettings.read(reader),
+                EscalationSettings.read(reader, duration),
+                RankSettings.read(reader),
+                grace,
+                DeathCauseFilter.read(reader),
+                CombatLogSettings.read(reader));
     }
 }

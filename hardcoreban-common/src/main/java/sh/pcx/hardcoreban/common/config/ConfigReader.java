@@ -134,6 +134,70 @@ public final class ConfigReader {
         return out;
     }
 
+    /** Keys of a section, in file order; empty when absent. A non-section value is reported. */
+    public List<String> keys(String path) {
+        Object value = source.get(path);
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof Map<?, ?> map)) {
+            problems.add(path + ": expected a section, ignoring it");
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (Object key : map.keySet()) {
+            out.add(String.valueOf(key));
+        }
+        return out;
+    }
+
+    /**
+     * A length of time that may also be switched off: {@code 0}, {@code off}, {@code none} or
+     * {@code false} read as 0; {@code permanent} as {@link Long#MAX_VALUE}.
+     *
+     * @return milliseconds, 0 when off
+     */
+    public long millisOrOff(String path, String def) {
+        Object value = source.get(path);
+        String text = value == null ? def : value instanceof Map || value instanceof List ? null
+                : String.valueOf(value).trim();
+        if (text != null && isOff(text)) {
+            return 0;
+        }
+        try {
+            if (text == null) {
+                throw new IllegalArgumentException("expected text such as 10m or 0");
+            }
+            return DurationParser.parse(text).toMillis();
+        } catch (IllegalArgumentException e) {
+            problems.add(path + ": " + e.getMessage() + ", using " + def);
+            return isOff(def) ? 0 : DurationParser.parse(def).toMillis();
+        }
+    }
+
+    private static boolean isOff(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        return lower.equals("0") || lower.equals("off") || lower.equals("none") || lower.equals("false")
+                || lower.equals("0s");
+    }
+
+    /** A list of durations; an entry that does not parse is reported and skipped. */
+    public List<BanDuration> durationList(String path, List<BanDuration> def) {
+        Object value = source.get(path);
+        if (value == null) {
+            return def;
+        }
+        List<BanDuration> out = new ArrayList<>();
+        for (String entry : stringList(path, List.of())) {
+            try {
+                out.add(DurationParser.parse(entry));
+            } catch (IllegalArgumentException e) {
+                problems.add(path + ": " + e.getMessage() + ", skipping it");
+            }
+        }
+        return out;
+    }
+
     public BanDuration duration(String path, String def) {
         Object value = source.get(path);
         if (value == null) {
