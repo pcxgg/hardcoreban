@@ -4,7 +4,8 @@
 //   :hardcoreban-common    ban model, duration parsing, world matching, config model, storage
 //                          (SQLite + MySQL/MariaDB), migrations and the cached ban service.
 //                          No Bukkit or Velocity imports; shaded into both plugin jars.
-// The backend (Spigot/Paper/Folia) and Velocity plugin modules build on it.
+//   :hardcoreban-backend   the Spigot/Paper/Folia plugin (one jar for all three).
+// The Velocity plugin module builds on common as well.
 //
 // Dependency versions live in gradle/libs.versions.toml.
 allprojects {

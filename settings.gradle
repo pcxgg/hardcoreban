@@ -13,3 +13,4 @@ pluginManagement {
 rootProject.name = 'HardcoreBan'
 
 include 'hardcoreban-common'
+include 'hardcoreban-backend'

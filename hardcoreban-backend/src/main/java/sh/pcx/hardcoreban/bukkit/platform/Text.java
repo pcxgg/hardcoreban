@@ -1,0 +1,34 @@
+package sh.pcx.hardcoreban.bukkit.platform;
+
+import java.util.Map;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+
+/**
+ * MiniMessage output without Adventure types in the shared code. Paper and Folia render with
+ * the server's own Adventure; Spigot with a shaded, relocated copy. Keeping Adventure out of
+ * this interface is what stops relocated types from reaching a native Paper call.
+ *
+ * <p>Templates are MiniMessage. Placeholders are inserted as tags ({@code <time>}) and their
+ * values as unparsed text, so a player name or ban reason can never inject formatting or click
+ * events. Placeholder names must be lower case ({@code [a-z0-9_-]}).
+ */
+public interface Text {
+
+    /** Safe from any thread. */
+    void send(CommandSender to, String template, Map<String, String> placeholders);
+
+    /** Disconnects the player. Call on the player's entity thread. */
+    void kick(Player player, String template, Map<String, String> placeholders);
+
+    /** Refuses a login with the rendered message. */
+    void disallow(AsyncPlayerPreLoginEvent event, AsyncPlayerPreLoginEvent.Result result, String template,
+                  Map<String, String> placeholders);
+
+    /** The rendered message without formatting; for logs. */
+    String plain(String template, Map<String, String> placeholders);
+
+    default void close() {
+    }
+}

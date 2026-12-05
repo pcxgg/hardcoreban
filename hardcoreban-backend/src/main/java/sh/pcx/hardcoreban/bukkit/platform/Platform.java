@@ -1,0 +1,50 @@
+package sh.pcx.hardcoreban.bukkit.platform;
+
+import java.lang.reflect.InvocationTargetException;
+import org.bukkit.plugin.Plugin;
+
+/**
+ * Everything that differs between Spigot, Paper and Folia, behind one interface. The shared
+ * code only ever talks to a {@code Platform}; see {@link Scheduler} and {@link Text} for the
+ * rules each part enforces.
+ */
+public interface Platform {
+
+    PlatformType type();
+
+    Scheduler scheduler();
+
+    Text text();
+
+    /**
+     * Serves the command's tab completion off the main thread where the platform supports it
+     * (Paper's AsyncTabCompleteEvent). Elsewhere the Bukkit TabCompleter is used.
+     *
+     * @param labels the command's name and aliases, lower case
+     */
+    default void enableAsyncCompletion(Plugin plugin, AsyncCompleter completer, java.util.Set<String> labels) {
+    }
+
+    /** Releases platform resources (audiences). Called once on disable. */
+    default void close() {
+        text().close();
+    }
+
+    /** Detects the server software and creates its platform. */
+    static Platform create(Plugin plugin) {
+        return create(plugin, PlatformType.detect());
+    }
+
+    static Platform create(Plugin plugin, PlatformType type) {
+        try {
+            Class<?> factory = Class.forName(type.factoryClass(), true, Platform.class.getClassLoader());
+            return ((PlatformFactory) factory.getDeclaredConstructor().newInstance()).create(plugin, type);
+        } catch (ClassNotFoundException | NoSuchMethodException | InstantiationException
+                 | IllegalAccessException | LinkageError e) {
+            throw new IllegalStateException("Cannot set up HardcoreBan for " + type.displayName() + ": " + e, e);
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException("Cannot set up HardcoreBan for " + type.displayName() + ": "
+                    + e.getCause(), e.getCause());
+        }
+    }
+}

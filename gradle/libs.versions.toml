@@ -10,15 +10,23 @@
 # Paper only ever published 1.21.x as -SNAPSHOT, so this is the final timestamped build of
 # 1.21.1-R0.1-SNAPSHOT: a unique, immutable snapshot version.
 paper = "1.21.1-R0.1-20250328.161643-128"
+# Spigot API for the backend's shared source set: the build-time guard that the code every
+# platform runs uses Bukkit/Spigot API only (no Paper, no Adventure). Final timestamped build of
+# 1.21.1-R0.1-SNAPSHOT from hub.spigotmc.org: a unique, immutable snapshot version.
+spigot = "1.21.1-R0.1-20241022.152140-54"
+# Adventure for Spigot, which ships none: shaded and relocated into the backend jar and only
+# loaded on Spigot. MiniMessage is pinned to the adventure-api version the platform was built on.
+adventure-platform = "4.4.1"
+adventure-spigot = "4.21.0"
 # Paper API for the TEST classpath: the newest server, which is what MockBukkit 26.3 mocks.
 paper-test = "26.3.build.181-stable"
 # pcxgg fork of MockBukkit for Minecraft 26.3; mavenLocal only (see bootstrap-forks).
 mockbukkit = "4.118.0-pcx.1"
 velocity = "3.4.0"
 hikari = "7.1.0"
-# Bundled by Paper; shaded (relocated) into the Velocity jar, which has no JDBC driver.
+# Bundled by Spigot and Paper; shaded (relocated) into the Velocity jar, which has no JDBC driver.
 mysql = "9.7.0"
-# Bundled by Paper; test-only here.
+# Bundled by Spigot and Paper; test-only here.
 sqlite = "3.53.2.0"
 snakeyaml = "2.7"
 slf4j = "2.0.17"
@@ -29,6 +37,10 @@ plugwright = "3.1.0-pcx.1"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
+spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot" }
+adventure-platform-bukkit = { module = "net.kyori:adventure-platform-bukkit", version.ref = "adventure-platform" }
+adventure-minimessage-spigot = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure-spigot" }
+adventure-plain-spigot = { module = "net.kyori:adventure-text-serializer-plain", version.ref = "adventure-spigot" }
 paper-api-test = { module = "io.papermc.paper:paper-api", version.ref = "paper-test" }
 mockbukkit = { module = "org.mockbukkit.mockbukkit:mockbukkit-v26.3", version.ref = "mockbukkit" }
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }

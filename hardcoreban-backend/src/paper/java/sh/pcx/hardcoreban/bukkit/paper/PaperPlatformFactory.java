@@ -1,0 +1,41 @@
+package sh.pcx.hardcoreban.bukkit.paper;
+
+import java.util.Set;
+import org.bukkit.plugin.Plugin;
+import sh.pcx.hardcoreban.bukkit.platform.AsyncCompleter;
+import sh.pcx.hardcoreban.bukkit.platform.Platform;
+import sh.pcx.hardcoreban.bukkit.platform.PlatformFactory;
+import sh.pcx.hardcoreban.bukkit.platform.PlatformType;
+import sh.pcx.hardcoreban.bukkit.platform.Scheduler;
+import sh.pcx.hardcoreban.bukkit.platform.Text;
+
+/** Paper and Folia. Loaded by name from {@link Platform#create}. */
+public final class PaperPlatformFactory implements PlatformFactory {
+
+    @Override
+    public Platform create(Plugin plugin, PlatformType type) {
+        PaperScheduler scheduler = new PaperScheduler(plugin);
+        PaperText text = new PaperText();
+        return new Platform() {
+            @Override
+            public PlatformType type() {
+                return type;
+            }
+
+            @Override
+            public Scheduler scheduler() {
+                return scheduler;
+            }
+
+            @Override
+            public Text text() {
+                return text;
+            }
+
+            @Override
+            public void enableAsyncCompletion(Plugin owner, AsyncCompleter completer, Set<String> labels) {
+                owner.getServer().getPluginManager().registerEvents(new AsyncCompletion(completer, labels), owner);
+            }
+        };
+    }
+}

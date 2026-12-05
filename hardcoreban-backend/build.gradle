@@ -1,0 +1,141 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
+plugins {
+    id 'java'
+    alias(libs.plugins.shadow)
+}
+
+// The Spigot / Paper / Folia plugin: one jar for all three.
+//
+// Source sets, and what each may compile against:
+//   main    Bukkit-level code every platform runs (listeners, commands, events, config).
+//           Compiled against spigot-api ONLY. This is the build-time guard: a Paper or
+//           Adventure type used here is a compile error, so nothing in it can break Spigot.
+//   paper   Paper and Folia: region/entity/global/async schedulers, native Adventure and
+//           MiniMessage, async tab completion. Compiled against the OLDEST supported Paper API
+//           (1.21.1, Adventure 4; see gradle/libs.versions.toml) and only loaded on Paper/Folia.
+//   spigot  Spigot: MiniMessage and adventure-platform-bukkit, which Spigot does not ship.
+//           Only loaded on Spigot.
+// main picks the paper or the spigot implementation at startup by class detection (see
+// sh.pcx.hardcoreban.bukkit.platform.PlatformType) and loads it by name.
+//
+// Adventure for Spigot is relocated to sh.pcx.hardcoreban.lib.kyori. That relocation must not
+// touch the paper classes, which call Paper's own (net.kyori) Adventure; a relocated Component
+// passed to Player#sendMessage would throw NoSuchMethodError. So the spigot classes and their
+// Adventure dependencies are relocated in a separate jar first (spigotAdventureJar), which the
+// plugin jar then includes as-is, without any net.kyori relocation of its own.
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+    maven {
+        url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/'
+        content { includeGroup 'org.spigotmc' }
+    }
+    // MockBukkit 26.3 comes from the pcxgg fork, published to mavenLocal (see bootstrap-forks).
+    mavenLocal {
+        content { includeGroup 'org.mockbukkit.mockbukkit' }
+    }
+}
+
+sourceSets {
+    paper
+    spigot
+}
+
+dependencies {
+    compileOnly libs.spigot.api
+    // Shaded. HikariCP comes with it and is relocated below; the JDBC drivers (sqlite-jdbc,
+    // mysql-connector-j) and slf4j-api are part of every Spigot and Paper server.
+    implementation project(':hardcoreban-common')
+
+    paperCompileOnly libs.paper.api
+    paperCompileOnly sourceSets.main.output
+    paperCompileOnly project(':hardcoreban-common')
+
+    spigotCompileOnly libs.spigot.api
+    spigotCompileOnly sourceSets.main.output
+    spigotCompileOnly project(':hardcoreban-common')
+    spigotImplementation libs.adventure.platform.bukkit
+    spigotImplementation libs.adventure.minimessage.spigot
+    spigotImplementation libs.adventure.plain.spigot
+
+    // Tests run on the NEWEST server API (Paper 26.3, Adventure 5), which is what MockBukkit
+    // mocks, with the paper source set on the classpath (MockBukkit is detected as Paper).
+    testImplementation sourceSets.paper.output
+    testImplementation libs.paper.api.test
+    testImplementation(libs.mockbukkit) {
+        exclude group: 'org.jetbrains.kotlin'
+        exclude group: 'org.jetbrains.kotlinx'
+    }
+    testImplementation platform(libs.junit.bom)
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly libs.junit.platform.launcher
+    testRuntimeOnly libs.sqlite
+    testRuntimeOnly libs.mysql
+}
+
+// The 26.3 test classpath (paper-api, MockBukkit) is Java 25 bytecode, so the tests are
+// compiled for Java 25. The shipped source sets stay on Java 21 (root build.gradle).
+tasks.named('compileTestJava') {
+    options.release = 25
+}
+['testCompileClasspath', 'testRuntimeClasspath'].each { name ->
+    configurations.named(name) {
+        attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
+    }
+}
+
+tasks.named('test') {
+    // sqlite-jdbc loads its native library through System.load.
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+def pluginVersion = version
+tasks.named('processResources') {
+    inputs.property('version', pluginVersion)
+    filesMatching('plugin.yml') {
+        expand version: pluginVersion
+    }
+}
+
+// The spigot source set with Adventure, relocated. Consumed by shadowJar below.
+def spigotAdventureJar = tasks.register('spigotAdventureJar', ShadowJar) {
+    archiveFileName = 'spigot-adventure.jar'
+    destinationDirectory = layout.buildDirectory.dir('intermediate')
+    from sourceSets.spigot.output
+    configurations.add(project.configurations.spigotRuntimeClasspath)
+    dependencies {
+        // Spigot ships Gson; annotations are compile-time only.
+        exclude(dependency('com.google.code.gson:gson'))
+        exclude(dependency('org.jetbrains:annotations'))
+        exclude(dependency('org.jspecify:jspecify'))
+    }
+    relocate 'net.kyori', 'sh.pcx.hardcoreban.lib.kyori'
+    mergeServiceFiles()
+    exclude 'META-INF/maven/**', 'META-INF/MANIFEST.MF', 'module-info.class', 'META-INF/versions/*/module-info.class'
+}
+
+tasks.named('shadowJar', ShadowJar) {
+    archiveBaseName = 'HardcoreBan'
+    archiveClassifier = ''
+    from sourceSets.paper.output
+    from(spigotAdventureJar.map { zipTree(it.archiveFile) }) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    dependencies {
+        // Provided by every server; HikariCP's only dependency.
+        exclude(dependency('org.slf4j:slf4j-api'))
+    }
+    relocate 'com.zaxxer.hikari', 'sh.pcx.hardcoreban.lib.hikari'
+    mergeServiceFiles()
+    exclude 'META-INF/maven/**', 'module-info.class', 'META-INF/versions/*/module-info.class'
+}
+
+tasks.named('jar') {
+    archiveClassifier = 'plain'
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
+}
