@@ -93,6 +93,40 @@ class DeathFeaturesTest extends PluginTestSupport {
         assertEquals(GameMode.SURVIVAL, alice.getGameMode());
     }
 
+    @Test
+    void livesCommandShowsAndChangesLivesWithinTheMaximum() throws IOException {
+        configure(lives(3, 5));
+        PlayerMock alice = joined("Alice");
+        consoleLines();
+
+        console("hcb lives Alice");
+        assertEquals(List.of("Alice has 3 of 5 lives (ban level 0)"), consoleLines());
+
+        console("hcb lives Alice remove 2");
+        assertEquals(List.of("Alice now has 1 of 5 lives."), consoleLines());
+        assertEquals(1, stats(alice).lives());
+
+        console("hcb lives Alice add 10");
+        assertEquals(List.of("Alice now has 5 of 5 lives."), consoleLines());
+
+        console("hcb lives Alice set 0");
+        assertEquals(List.of("Alice now has 0 of 5 lives."), consoleLines());
+        assertEquals(0, stats(alice).lives());
+        alice.setHealth(0);
+        assertTrue(banned(alice.getUniqueId()), "zero lives: the next death bans");
+
+        console("hcb lives Alice set many");
+        assertEquals(List.of("'many' is not a whole number."), consoleLines());
+    }
+
+    @Test
+    void livesCommandSaysWhenLivesAreOff() {
+        joined("Alice");
+        consoleLines();
+        console("hcb lives Alice");
+        assertEquals(List.of("Lives are switched off (lives.enabled in config.yml)."), consoleLines());
+    }
+
     // ------------------------------------------------------------------ escalation and ranks
 
     @Test

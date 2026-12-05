@@ -81,6 +81,15 @@ reload-problem: "<yellow>Config: <problem>"
 reload-storage-changed: "<yellow>The storage settings changed; they take effect after a server restart."
 # <error>
 reload-failed: "<red>Reload failed, the previous settings stay active: <error>"
+# <player>, <lives>, <max>, <level>: escalation ban level
+lives-show: "<yellow><white><player></white> has <white><lives></white> of <max> lives <gray>(ban level <level>)"
+# <player>, <lives>, <max>
+lives-changed: "<green><white><player></white> now has <white><lives></white> of <max> lives."
+lives-disabled: "<yellow>Lives are switched off (lives.enabled in config.yml)."
+# <amount>
+invalid-number: "<red>'<amount>' is not a whole number."
+# Player data cannot be changed before the ban database has been read.
+not-loaded: "<red>The ban database has not been read yet; try again in a moment."
 # <version>, <platform>
 info-header: "<gold>HardcoreBan <version> <gray>on <platform>"
 # <storage>, <state>

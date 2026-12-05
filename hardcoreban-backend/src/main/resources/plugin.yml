@@ -21,6 +21,7 @@ permissions:
       hardcoreban.check: true
       hardcoreban.list: true
       hardcoreban.history: true
+      hardcoreban.lives: true
       hardcoreban.reload: true
       hardcoreban.info: true
   hardcoreban.ban:
@@ -37,6 +38,9 @@ permissions:
     default: op
   hardcoreban.history:
     description: /hardcoreban history
+    default: op
+  hardcoreban.lives:
+    description: /hardcoreban lives (show and change lives)
     default: op
   hardcoreban.reload:
     description: /hardcoreban reload

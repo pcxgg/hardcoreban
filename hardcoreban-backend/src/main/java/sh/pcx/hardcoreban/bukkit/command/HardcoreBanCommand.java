@@ -24,10 +24,14 @@ import org.bukkit.entity.Player;
 import sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.platform.AsyncCompleter;
+import sh.pcx.hardcoreban.common.config.PaperSettings;
+import sh.pcx.hardcoreban.common.config.RankSettings;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanSource;
 import sh.pcx.hardcoreban.common.model.HistoryEntry;
 import sh.pcx.hardcoreban.common.model.KnownPlayer;
+import sh.pcx.hardcoreban.common.model.PlayerStats;
+import sh.pcx.hardcoreban.common.rules.DeathRules;
 import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.time.BanDuration;
 import sh.pcx.hardcoreban.common.time.DurationFormatter;
@@ -88,6 +92,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                         "List active hardcore bans", this::list),
                 new Subcommand("history", List.of(), "hardcoreban.history", "<player>",
                         "Show a player's past bans", this::history),
+                new Subcommand("lives", List.of(), "hardcoreban.lives", "<player> [add|set|remove <amount>]",
+                        "Show or change a player's lives", this::lives),
                 new Subcommand("reload", List.of(), "hardcoreban.reload", "",
                         "Reload config.yml and messages.yml", this::reload),
                 new Subcommand("info", List.of(), "hardcoreban.info", "",
@@ -270,6 +276,77 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 }));
     }
 
+    private static final List<String> LIVES_ACTIONS = List.of("add", "set", "remove");
+
+    private void lives(CommandSender sender, String label, String[] args) {
+        PaperSettings settings = plugin.settings();
+        if (!settings.lives().enabled()) {
+            send(sender, "lives-disabled");
+            return;
+        }
+        if (args.length != 1 && args.length != 3) {
+            usage(sender, label, "lives");
+            return;
+        }
+        String action = args.length == 3 ? args[1].toLowerCase(Locale.ROOT) : "show";
+        long amount = 0;
+        if (args.length == 3) {
+            if (!LIVES_ACTIONS.contains(action)) {
+                usage(sender, label, "lives");
+                return;
+            }
+            try {
+                amount = Long.parseLong(args[2]);
+            } catch (NumberFormatException e) {
+                send(sender, "invalid-number", "amount", args[2]);
+                return;
+            }
+            if (amount < 0) {
+                send(sender, "invalid-number", "amount", args[2]);
+                return;
+            }
+        }
+        long change = amount;
+        lookup(sender, args[0], target -> {
+            BanService service = plugin.service();
+            if (!service.isKnown()) {
+                send(sender, "not-loaded");
+                return;
+            }
+            // A rank is a permission, so it is only known for an online player.
+            Player online = Bukkit.getPlayer(target.uuid());
+            RankSettings rank = online == null ? null : plugin.enforcement().rankOf(online);
+            long now = service.now();
+            PlayerStats stats;
+            if (action.equals("show")) {
+                stats = DeathRules.regenerate(settings, rank,
+                        service.stats(target.uuid()).orElseGet(() -> PlayerStats.empty(target.uuid(), target.name())),
+                        now);
+            } else {
+                stats = service.updateStats(target.uuid(), target.name(), current -> {
+                    PlayerStats base = DeathRules.regenerate(settings, rank, current, now);
+                    long lives = DeathRules.lives(settings, rank, base);
+                    long wanted = switch (action) {
+                        case "add" -> lives + change;
+                        case "remove" -> lives - change;
+                        default -> change;
+                    };
+                    return base.withLives(DeathRules.clampLives(settings, rank, wanted), now);
+                });
+                plugin.log().info(sender.getName() + " changed the lives of " + target.name() + ": " + action + " "
+                        + change + " -> " + stats.lives());
+            }
+            String lives = String.valueOf(DeathRules.lives(settings, rank, stats));
+            String max = String.valueOf(DeathRules.maxLives(settings.lives(), rank));
+            if (action.equals("show")) {
+                send(sender, "lives-show", "player", target.name(), "lives", lives, "max", max,
+                        "level", String.valueOf(stats.banLevel()));
+            } else {
+                send(sender, "lives-changed", "player", target.name(), "lives", lives, "max", max);
+            }
+        });
+    }
+
     static String status(HistoryEntry entry, long now) {
         Ban ban = entry.ban();
         if (entry.isOpen()) {
@@ -426,6 +503,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             case "unban" -> index == 0 ? names(current, false, false, true) : List.of();
             case "check", "history" -> index == 0 ? names(current, true, true, false) : List.of();
             case "list" -> index == 0 ? pageNumbers(current) : List.of();
+            case "lives" -> index == 0 ? names(current, true, true, false)
+                    : index == 1 ? startingWith(LIVES_ACTIONS, current) : List.of();
             default -> List.of();
         };
     }
