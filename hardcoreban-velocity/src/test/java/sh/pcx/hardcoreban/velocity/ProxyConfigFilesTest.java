@@ -1,0 +1,120 @@
+package sh.pcx.hardcoreban.velocity;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import sh.pcx.hardcoreban.common.config.ProxySettings;
+import sh.pcx.hardcoreban.common.config.StorageType;
+
+class ProxyConfigFilesTest {
+
+    @TempDir
+    Path dataFolder;
+
+    static String template() throws IOException {
+        try (InputStream in = ProxyConfigFilesTest.class.getClassLoader().getResourceAsStream("config.yml")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test
+    void writesTheBundledFileOnFirstStartAndReadsItWithoutProblems() throws IOException {
+        ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.load(dataFolder, template());
+
+        assertEquals(template(), Files.readString(dataFolder.resolve("config.yml")));
+        assertEquals(java.util.List.of(), loaded.problems());
+        ProxySettings settings = loaded.settings();
+        assertEquals(Set.of("hardcore"), settings.hardcoreServers());
+        assertEquals(StorageType.NONE, settings.storage().type());
+        assertTrue(settings.failClosed());
+        assertEquals(120_000, settings.staleAfterMs());
+        assertEquals("<yellow>Ban expires in <time>", settings.subtitleBanned());
+        assertEquals("hardcoreban_", settings.storage().tablePrefix());
+    }
+
+    @Test
+    void readsAListOfHardcoreServersAndMysqlStorage() throws IOException {
+        String edited = template()
+                .replace("  - \"hardcore\"\n", "  - \"Hardcore\"\n  - \"uhc\"\n")
+                .replace("type: \"none\"", "type: \"mysql\"")
+                .replace("host: \"localhost\"", "host: \"db.example\"");
+        Files.writeString(dataFolder.resolve("config.yml"), edited);
+
+        ProxySettings settings = ProxyConfigFiles.load(dataFolder, template()).settings();
+        assertEquals(Set.of("hardcore", "uhc"), settings.hardcoreServers());
+        assertTrue(settings.isHardcoreServer("UHC"));
+        assertFalse(settings.isHardcoreServer("lobby"));
+        assertEquals(StorageType.MYSQL, settings.storage().type());
+        assertEquals("db.example", settings.storage().host());
+    }
+
+    @Test
+    void sqliteIsReportedAndTurnsProxyEnforcementOff() throws IOException {
+        Files.writeString(dataFolder.resolve("config.yml"), template().replace("type: \"none\"", "type: \"sqlite\""));
+
+        ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.load(dataFolder, template());
+        assertEquals(StorageType.NONE, loaded.settings().storage().type());
+        assertTrue(loaded.problems().stream().anyMatch(p -> p.contains("sqlite")), loaded.problems().toString());
+    }
+
+    @Test
+    void upgradesA11xConfigInPlaceWithABackup() throws IOException {
+        String legacy = """
+                # HardcoreBan Velocity Configuration
+                hardcore-server: survival_hc
+                database:
+                  host: mysql.internal
+                  port: 3307
+                  database: mc
+                  username: hcb
+                  password: secret
+                messages:
+                  title-banned: "<red>Banned!"
+                  subtitle-banned: "<yellow>Back in {time}"
+                  chat-banned: "<red>Wait {time}."
+                """;
+        Path config = dataFolder.resolve("config.yml");
+        Files.writeString(config, legacy);
+
+        ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.load(dataFolder, template());
+
+        assertEquals(legacy, Files.readString(dataFolder.resolve("config.1.1.x-backup.yml")));
+        String upgraded = Files.readString(config);
+        assertTrue(upgraded.contains("config-version: 2"), upgraded);
+        assertTrue(upgraded.contains("# Backend servers"), "comments of the 2.0 file are kept");
+        ProxySettings settings = loaded.settings();
+        assertEquals(Set.of("survival_hc"), settings.hardcoreServers());
+        assertEquals(StorageType.MYSQL, settings.storage().type());
+        assertEquals("mysql.internal", settings.storage().host());
+        assertEquals(3307, settings.storage().port());
+        assertEquals("mc", settings.storage().database());
+        assertEquals("hcb", settings.storage().username());
+        assertEquals("secret", settings.storage().password());
+        assertFalse(settings.storage().ssl(), "1.1.x connected without TLS");
+        assertEquals("<red>Banned!", settings.titleBanned());
+        assertEquals("<yellow>Back in {time}", settings.subtitleBanned());
+        assertTrue(loaded.notices().stream().anyMatch(n -> n.contains("Upgraded config.yml")));
+
+        // The second start reads the upgraded file as it is.
+        ProxyConfigFiles.Loaded again = ProxyConfigFiles.load(dataFolder, template());
+        assertEquals(settings, again.settings());
+        assertTrue(again.notices().isEmpty());
+    }
+
+    @Test
+    void brokenYamlIsAnError() throws IOException {
+        Files.writeString(dataFolder.resolve("config.yml"), "hardcore-servers: [unclosed\n");
+        IOException error = assertThrows(IOException.class, () -> ProxyConfigFiles.load(dataFolder, template()));
+        assertTrue(error.getMessage().startsWith("config.yml is not valid YAML"), error.getMessage());
+    }
+}

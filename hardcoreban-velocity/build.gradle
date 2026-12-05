@@ -1,0 +1,87 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
+plugins {
+    id 'java'
+    alias(libs.plugins.shadow)
+}
+
+// The Velocity plugin: keeps banned players off the hardcore backend servers, reading the
+// ban list from the MySQL/MariaDB database the backend servers write.
+//
+// Velocity ships no JDBC driver, no HikariCP and no SnakeYAML for plugins, so all three are
+// shaded and relocated into the jar (sh.pcx.hardcoreban.lib.*). Relocation also rewrites the
+// driver class name literal in common's DataSources, so the pool loads the relocated driver.
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+
+dependencies {
+    compileOnly libs.velocity.api
+    // Generates velocity-plugin.json from @Plugin.
+    annotationProcessor libs.velocity.api
+
+    implementation project(':hardcoreban-common')
+    implementation libs.mysql
+    implementation libs.snakeyaml
+
+    testImplementation libs.velocity.api
+    testImplementation platform(libs.junit.bom)
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly libs.junit.platform.launcher
+    testRuntimeOnly libs.sqlite
+}
+
+// @Plugin(version = ...) needs a compile-time constant: generated from the project version,
+// so the proxy never reports a stale hard-coded version.
+def generatedConstantsDir = layout.buildDirectory.dir('generated/sources/build-constants')
+def generateBuildConstants = tasks.register('generateBuildConstants') {
+    def projectVersion = project.version.toString()
+    inputs.property('version', projectVersion)
+    outputs.dir(generatedConstantsDir)
+    doLast {
+        def target = generatedConstantsDir.get().file('sh/pcx/hardcoreban/velocity/BuildConstants.java').asFile
+        target.parentFile.mkdirs()
+        target.text = """package sh.pcx.hardcoreban.velocity;
+
+/** Generated at build time from the Gradle project version; do not edit. */
+final class BuildConstants {
+    private BuildConstants() {
+    }
+
+    static final String VERSION = "${projectVersion}";
+}
+"""
+    }
+}
+sourceSets.main.java.srcDir(generateBuildConstants.map { generatedConstantsDir })
+
+tasks.named('test') {
+    // sqlite-jdbc loads its native library through System.load.
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+tasks.named('shadowJar', ShadowJar) {
+    archiveBaseName = 'HardcoreBan-Velocity'
+    archiveClassifier = ''
+    dependencies {
+        // Velocity provides SLF4J. protobuf is only used by the MySQL X DevAPI, never by JDBC.
+        exclude(dependency('org.slf4j:slf4j-api'))
+        exclude(dependency('com.google.protobuf:protobuf-java'))
+    }
+    relocate 'com.zaxxer.hikari', 'sh.pcx.hardcoreban.lib.hikari'
+    relocate 'com.mysql', 'sh.pcx.hardcoreban.lib.mysql'
+    relocate 'org.yaml.snakeyaml', 'sh.pcx.hardcoreban.lib.snakeyaml'
+    mergeServiceFiles()
+    // INFO_BIN / INFO_SRC: build notes of the MySQL driver.
+    exclude 'META-INF/maven/**', 'module-info.class', 'META-INF/versions/*/module-info.class', 'INFO_BIN', 'INFO_SRC'
+}
+
+tasks.named('jar') {
+    archiveClassifier = 'plain'
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
+}

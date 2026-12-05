@@ -5,7 +5,8 @@
 //                          (SQLite + MySQL/MariaDB), migrations and the cached ban service.
 //                          No Bukkit or Velocity imports; shaded into both plugin jars.
 //   :hardcoreban-backend   the Spigot/Paper/Folia plugin (one jar for all three).
-// The Velocity plugin module builds on common as well.
+//   :hardcoreban-velocity  the Velocity plugin: keeps banned players off the hardcore servers,
+//                          reading the shared MySQL/MariaDB database (read-only).
 //
 // Dependency versions live in gradle/libs.versions.toml.
 allprojects {

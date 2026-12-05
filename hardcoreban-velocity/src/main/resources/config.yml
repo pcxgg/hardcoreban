@@ -1,0 +1,61 @@
+# HardcoreBan for Velocity.
+#
+# The proxy keeps hardcore-banned players off the servers listed below. It only reads bans:
+# the HardcoreBan plugin on the backend servers issues them and writes them to the database.
+# This needs the backend servers and the proxy to share one MySQL or MariaDB database. With
+# SQLite on the backend, that server enforces its bans on its own and this plugin stays idle.
+#
+# Changes take effect with /vhardcoreban reload, except the storage section, which needs a
+# proxy restart.
+
+# The layout of this file. Do not change it.
+config-version: 2
+
+# Backend servers (names from velocity.toml) that banned players may not connect to.
+hardcore-servers:
+  - "hardcore"
+
+# What to do while the ban list cannot be read (database down, or not read for longer than
+# stale-after): true refuses connections to the hardcore servers, false lets players through.
+fail-closed: true
+
+# How old the last successful read of the ban list may be before it counts as unknown.
+stale-after: "2m"
+
+# Log extra detail about every decision.
+debug: false
+
+# MiniMessage text. <time> is the time left on the ban.
+messages:
+  title-banned: "<red>Hardcore Mode Banned"
+  subtitle-banned: "<yellow>Ban expires in <time>"
+  chat-banned: "<red>You cannot connect to the hardcore server for <time>."
+  unavailable: "<red>The hardcore ban list is unavailable right now. Please try again shortly."
+
+storage:
+  # mysql: the MySQL or MariaDB database your HardcoreBan backend servers use.
+  # none: enforce nothing on the proxy.
+  type: "none"
+  # Must match the table-prefix of the backend servers.
+  table-prefix: "hardcoreban_"
+  # How often the ban list is re-read from the database.
+  refresh-interval-seconds: 10
+  # Pause between attempts while the database is unreachable.
+  retry-interval-seconds: 10
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "minecraft"
+    username: "root"
+    password: ""
+    # Require an encrypted connection.
+    ssl: false
+    # Extra JDBC driver properties, for example:
+    #   properties:
+    #     serverTimezone: "UTC"
+    properties: {}
+  pool:
+    # Connections kept open to MySQL/MariaDB.
+    maximum-size: 2
+    # Milliseconds to wait for a connection before a query fails.
+    connection-timeout-ms: 5000
