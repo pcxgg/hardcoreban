@@ -207,6 +207,14 @@ English. The German, Spanish, French, Italian and Polish files were drafted by m
 A value that cannot be used is replaced by its default and reported in the console and by
 `/hcb reload`; it never stops the plugin.
 
+A `config.yml` that is not valid YAML does not switch the plugin off either. `/hcb reload` keeps
+the settings in force. At startup the plugin uses `config.last-good.yml`, a copy of the last
+`config.yml` that loaded, and says so loudly in the console. Without that copy it runs on the
+defaults with `fail-closed` on and no database, so every login is refused until `config.yml` is
+fixed and the server restarted. The Velocity plugin behaves the same way; without a copy it refuses
+connections to the default `hardcore` server. A broken messages file only loses its edits: the
+bundled messages are used.
+
 ## Optional features
 
 Each has its own commented section in `config.yml`. All are off by default except `admin-gui` and

@@ -117,4 +117,31 @@ class ProxyConfigFilesTest {
         IOException error = assertThrows(IOException.class, () -> ProxyConfigFiles.load(dataFolder, template()));
         assertTrue(error.getMessage().startsWith("config.yml is not valid YAML"), error.getMessage());
     }
+
+    @Test
+    void atStartupABrokenFileFallsBackToTheLastOneThatLoaded() throws IOException {
+        Path config = dataFolder.resolve("config.yml");
+        ProxyConfigFiles.load(dataFolder, template());
+        Files.writeString(config, Files.readString(config).replace("  - \"hardcore\"", "  - \"hc1\""));
+        ProxyConfigFiles.load(dataFolder, template());
+        Files.writeString(config, "hardcore-servers: [unclosed\n");
+
+        ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.loadForStartup(dataFolder, template());
+
+        assertTrue(loaded.storageKnown());
+        assertEquals(Set.of("hc1"), loaded.settings().hardcoreServers());
+        assertTrue(loaded.fallback().contains(ProxyConfigFiles.LAST_GOOD), loaded.fallback());
+    }
+
+    @Test
+    void atStartupABrokenFileWithoutAnEarlierOneFailsClosed() throws IOException {
+        Files.writeString(dataFolder.resolve("config.yml"), "fail-closed: false\nhardcore-servers: [unclosed\n");
+
+        ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.loadForStartup(dataFolder, template());
+
+        assertFalse(loaded.storageKnown(), "no database may be opened on stand-in settings");
+        assertTrue(loaded.settings().failClosed());
+        assertEquals(Set.of("hardcore"), loaded.settings().hardcoreServers());
+        assertTrue(loaded.fallback().contains("REFUSED"), loaded.fallback());
+    }
 }

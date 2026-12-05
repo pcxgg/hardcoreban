@@ -12,7 +12,9 @@ import java.util.Map;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import sh.pcx.hardcoreban.common.config.ConfigReader;
+import sh.pcx.hardcoreban.common.config.ConfigSource;
 import sh.pcx.hardcoreban.common.config.ConfigUpgrade;
+import sh.pcx.hardcoreban.common.config.FailClosedSource;
 import sh.pcx.hardcoreban.common.config.LegacyConfig;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 
@@ -20,11 +22,19 @@ import sh.pcx.hardcoreban.common.config.PaperSettings;
  * Reads {@code config.yml} and {@code messages.yml} from the data folder: writes the bundled
  * files on first start, upgrades a 1.1.x config in place (with a backup) and validates the
  * result once. Bad values never stop the plugin; they are replaced by defaults and reported.
+ *
+ * <p>A config.yml that cannot be parsed at all must not switch enforcement off. Every config
+ * that loads is copied to {@value #LAST_GOOD}; at startup ({@link #loadForStartup}) a broken
+ * config.yml is replaced by that copy, or, without one, by the defaults with fail-closed on
+ * and no database (so every login is refused until the file is fixed). A broken messages
+ * file only costs its customisations: the bundled messages are used.
  */
 public final class ConfigFiles {
 
     public static final String CONFIG = "config.yml";
     public static final String MESSAGES = "messages.yml";
+    /** Copy of the last config.yml that loaded, used at startup when config.yml is broken. */
+    public static final String LAST_GOOD = "config.last-good.yml";
     /** The data folder 1.1.x used: its plugin was called HardcoreBan-Paper. */
     public static final String LEGACY_FOLDER = "HardcoreBan-Paper";
 
@@ -35,11 +45,14 @@ public final class ConfigFiles {
     }
 
     /**
-     * @param problems values that were rejected and replaced by defaults
-     * @param notices  one-off information for the admin (migration steps)
+     * @param problems     values that were rejected and replaced by defaults
+     * @param notices      one-off information for the admin (migration steps)
+     * @param fallback     why config.yml itself was not used, null when it was
+     * @param storageKnown false when the storage settings are only defaults standing in for an
+     *                     unreadable config.yml: no database may be opened with them
      */
     public record Loaded(PaperSettings settings, Messages messages, List<String> problems,
-                         List<String> notices) {
+                         List<String> notices, String fallback, boolean storageKnown) {
     }
 
     private ConfigFiles() {
@@ -103,10 +116,76 @@ public final class ConfigFiles {
                     + "version does not know are ignored");
         }
         PaperSettings settings = PaperSettings.read(reader);
+        saveLastGood(config, dataFolder.resolve(LAST_GOOD), notices);
 
+        List<String> problems = new ArrayList<>(reader.problems());
+        Messages loadedMessages = loadMessages(dataFolder, resources, messagesTemplate, settings.language(), problems);
+        return new Loaded(settings, loadedMessages, List.copyOf(problems), List.copyOf(notices), null, true);
+    }
+
+    /**
+     * {@link #load}, except that a config.yml that cannot be read is replaced (see the class
+     * comment) instead of failing. {@link Loaded#fallback()} says when that happened.
+     *
+     * @throws IOException only when the plugin jar's own files cannot be read
+     */
+    public static Loaded loadForStartup(Path dataFolder, Resources resources) throws IOException {
+        try {
+            return load(dataFolder, resources);
+        } catch (IOException e) {
+            String error = e.getMessage();
+            String configTemplate = resources.read(CONFIG);
+            String messagesTemplate = resources.read(MESSAGES);
+            List<String> problems = new ArrayList<>();
+            PaperSettings settings;
+            String fallback;
+            boolean storageKnown;
+            Path lastGood = dataFolder.resolve(LAST_GOOD);
+            YamlConfiguration previous = null;
+            if (Files.isRegularFile(lastGood)) {
+                try {
+                    previous = parse(lastGood);
+                } catch (IOException unreadable) {
+                    problems.add(LAST_GOOD + " cannot be read either: " + unreadable.getMessage());
+                }
+            }
+            if (previous != null) {
+                settings = PaperSettings.read(new ConfigReader(new BukkitConfigSource(previous)));
+                storageKnown = true;
+                fallback = "config.yml cannot be used (" + error + "). HardcoreBan keeps enforcing with the "
+                        + "last configuration that loaded (" + LAST_GOOD + ") until config.yml is fixed; "
+                        + "then run /hardcoreban reload.";
+            } else {
+                ConfigSource defaults = new FailClosedSource(
+                        new BukkitConfigSource(parseBundled(CONFIG, configTemplate)));
+                settings = PaperSettings.read(new ConfigReader(defaults));
+                storageKnown = false;
+                fallback = "config.yml cannot be used (" + error + ") and there is no earlier configuration to "
+                        + "fall back on. HardcoreBan runs on the defaults with fail-closed ON and without a "
+                        + "database: EVERY LOGIN IS REFUSED until config.yml is "
+                        + "fixed and the server restarted.";
+            }
+            Messages messages = loadMessages(dataFolder, resources, messagesTemplate, settings.language(), problems);
+            return new Loaded(settings, messages, List.copyOf(problems), List.of(), fallback, storageKnown);
+        }
+    }
+
+    private static void saveLastGood(Path config, Path lastGood, List<String> notices) {
+        try {
+            Files.copy(config, lastGood, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            notices.add("Could not save " + LAST_GOOD + " (the fallback for a broken config.yml): " + e.getMessage());
+        }
+    }
+
+    /**
+     * The messages for {@code language}. A messages file that is not valid YAML is reported in
+     * {@code problems} and the bundled messages are used instead.
+     */
+    private static Messages loadMessages(Path dataFolder, Resources resources, String messagesTemplate,
+                                         String language, List<String> problems) throws IOException {
         // English is messages.yml; another language has its own file, messages_<language>.yml,
         // so switching languages never mixes an edited English file into a translation.
-        String language = settings.language();
         List<YamlConfiguration> bundled = new ArrayList<>();
         bundled.add(parseBundled(MESSAGES, messagesTemplate));
         String languageFile = messagesFile(language);
@@ -119,8 +198,14 @@ public final class ConfigFiles {
         if (!Files.exists(messagesPath)) {
             Files.writeString(messagesPath, languageTemplate, StandardCharsets.UTF_8);
         }
-        return new Loaded(settings, Messages.load(parse(messagesPath), bundled.toArray(new YamlConfiguration[0])),
-                List.copyOf(reader.problems()), List.copyOf(notices));
+        YamlConfiguration custom;
+        try {
+            custom = parse(messagesPath);
+        } catch (IOException e) {
+            problems.add(e.getMessage() + "; using the bundled messages until it is fixed");
+            custom = new YamlConfiguration();
+        }
+        return Messages.load(custom, bundled.toArray(new YamlConfiguration[0]));
     }
 
     /** {@code messages.yml} for English, {@code messages_<language>.yml} otherwise. */

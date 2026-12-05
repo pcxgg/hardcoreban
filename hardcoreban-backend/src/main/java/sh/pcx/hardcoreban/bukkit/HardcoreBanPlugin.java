@@ -33,7 +33,9 @@ import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.service.PendingJournal;
 import sh.pcx.hardcoreban.common.service.PluginLog;
 import sh.pcx.hardcoreban.common.service.StorageThread;
+import sh.pcx.hardcoreban.common.storage.BanStorage;
 import sh.pcx.hardcoreban.common.storage.SqlBanStorage;
+import sh.pcx.hardcoreban.common.storage.UnavailableStorage;
 import sh.pcx.hardcoreban.common.webhook.DiscordWebhook;
 
 /**
@@ -72,6 +74,8 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private AdminGui adminGui;
     private Placeholders placeholders;
     private Runnable unregisterExpansion;
+    /** False while running on stand-in defaults because config.yml could not be read. */
+    private boolean storageKnown = true;
 
     @Override
     public void onEnable() {
@@ -86,22 +90,30 @@ public class HardcoreBanPlugin extends JavaPlugin {
 
         ConfigFiles.Loaded loaded;
         try {
-            loaded = ConfigFiles.load(dataFolder(), this::bundled);
+            // Never fails over a broken config.yml: that must not switch enforcement off.
+            loaded = ConfigFiles.loadForStartup(dataFolder(), this::bundled);
         } catch (IOException e) {
-            getLogger().severe("Cannot read the configuration: " + e.getMessage()
-                    + " - HardcoreBan is disabled and enforces no bans until this is fixed");
+            getLogger().severe("The plugin jar is damaged: " + e.getMessage()
+                    + " - HardcoreBan is disabled and enforces no bans until it is replaced");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
         settings = loaded.settings();
         messages = loaded.messages();
+        storageKnown = loaded.storageKnown();
+        if (loaded.fallback() != null) {
+            logFallback(loaded.fallback());
+        }
         loaded.notices().forEach(getLogger()::info);
         loaded.problems().forEach(problem -> getLogger().warning("config.yml: " + problem));
 
         StorageSettings storage = settings.storage();
         storageThread = new StorageThread("HardcoreBan-storage");
+        BanStorage banStorage = storageKnown
+                ? new SqlBanStorage(storage, dataFolder(), false, log::info)
+                : new UnavailableStorage("config.yml cannot be read, so the database is unknown");
         service = new BanService(
-                new SqlBanStorage(storage, dataFolder(), false, log::info),
+                banStorage,
                 storageThread,
                 System::currentTimeMillis,
                 log,
@@ -134,7 +146,15 @@ public class HardcoreBanPlugin extends JavaPlugin {
         platform.enableAsyncCompletion(this, command, HardcoreBanCommand.LABELS);
 
         getLogger().info("HardcoreBan " + getDescription().getVersion() + " enabled on "
-                + platform.type().displayName() + ", storage: " + storage.describe());
+                + platform.type().displayName() + ", storage: "
+                + (storageKnown ? storage.describe() : "NONE (config.yml cannot be read)"));
+    }
+
+    /** A broken config.yml: hard to miss in the console. */
+    private void logFallback(String fallback) {
+        getLogger().severe("****************************************************************");
+        getLogger().severe(fallback);
+        getLogger().severe("****************************************************************");
     }
 
     private void registerPlaceholderExpansion() {
@@ -211,7 +231,8 @@ public class HardcoreBanPlugin extends JavaPlugin {
             getLogger().warning("Reload failed: " + e.getMessage());
             return new ReloadResult(List.of(), false, e.getMessage());
         }
-        boolean storageChanged = !loaded.settings().storage().equals(settings.storage());
+        // Started without a usable config.yml: the database only opens after a restart.
+        boolean storageChanged = !storageKnown || !loaded.settings().storage().equals(settings.storage());
         settings = loaded.settings();
         messages = loaded.messages();
         service.setFailClosed(settings.failClosed());

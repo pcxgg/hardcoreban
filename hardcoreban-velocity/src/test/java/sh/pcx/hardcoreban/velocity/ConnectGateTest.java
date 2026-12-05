@@ -222,4 +222,19 @@ class ConnectGateTest {
         public void debug(String message) {
         }
     };
+
+    /** With no database known (config.yml unreadable) fail-closed refuses the hardcore servers. */
+    @Test
+    void anUnknownDatabaseRefusesTheHardcoreServers() {
+        BanService unknown = new BanService(
+                new sh.pcx.hardcoreban.common.storage.UnavailableStorage("config.yml cannot be read"),
+                Runnable::run, System::currentTimeMillis, QUIET,
+                new BanService.Options(true, 10_000, 10_000, 0), true, null);
+        unknown.start();
+        unknown.maintenance();
+        ConnectGate gate = new ConnectGate(() -> settings(true), () -> unknown);
+
+        assertEquals(ConnectGate.Outcome.UNAVAILABLE, gate.decide(alice, "hardcore").outcome());
+        assertEquals(ConnectGate.Outcome.ALLOW, gate.decide(alice, "lobby").outcome());
+    }
 }

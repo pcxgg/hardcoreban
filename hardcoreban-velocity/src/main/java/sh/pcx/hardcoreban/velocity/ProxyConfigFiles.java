@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import org.yaml.snakeyaml.error.YAMLException;
 import sh.pcx.hardcoreban.common.config.ConfigReader;
 import sh.pcx.hardcoreban.common.config.ConfigSource;
 import sh.pcx.hardcoreban.common.config.ConfigUpgrade;
+import sh.pcx.hardcoreban.common.config.FailClosedSource;
 import sh.pcx.hardcoreban.common.config.LegacyConfig;
 import sh.pcx.hardcoreban.common.config.MapConfigSource;
 import sh.pcx.hardcoreban.common.config.ProxySettings;
@@ -22,16 +24,27 @@ import sh.pcx.hardcoreban.common.config.ProxySettings;
  * Reads the proxy's {@code config.yml}: writes the bundled file on first start, upgrades a
  * 1.1.x file in place (with a backup) and validates the result once. Bad values never stop
  * the plugin; they are replaced by defaults and reported.
+ *
+ * <p>A config.yml that cannot be parsed must not switch enforcement off: every config that
+ * loads is copied to {@value #LAST_GOOD}, and at startup ({@link #loadForStartup}) a broken
+ * file is replaced by that copy or, without one, by the defaults with fail-closed on and no
+ * database (connections to the default hardcore servers are then refused).
  */
 public final class ProxyConfigFiles {
 
     public static final String CONFIG = "config.yml";
+    /** Copy of the last config.yml that loaded, used at startup when config.yml is broken. */
+    public static final String LAST_GOOD = "config.last-good.yml";
 
     /**
-     * @param problems values that were rejected and replaced by defaults
-     * @param notices  one-off information for the admin (migration steps)
+     * @param problems     values that were rejected and replaced by defaults
+     * @param notices      one-off information for the admin (migration steps)
+     * @param fallback     why config.yml itself was not used, null when it was
+     * @param storageKnown false when the settings are only defaults standing in for an
+     *                     unreadable config.yml: no database may be opened with them
      */
-    public record Loaded(ProxySettings settings, List<String> problems, List<String> notices) {
+    public record Loaded(ProxySettings settings, List<String> problems, List<String> notices, String fallback,
+                         boolean storageKnown) {
     }
 
     private ProxyConfigFiles() {
@@ -70,19 +83,60 @@ public final class ProxyConfigFiles {
                     + "version does not know are ignored");
         }
         ProxySettings settings = ProxySettings.read(reader);
-        return new Loaded(settings, List.copyOf(reader.problems()), List.copyOf(notices));
+        try {
+            Files.copy(config, dataFolder.resolve(LAST_GOOD), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            notices.add("Could not save " + LAST_GOOD + " (the fallback for a broken config.yml): " + e.getMessage());
+        }
+        return new Loaded(settings, List.copyOf(reader.problems()), List.copyOf(notices), null, true);
+    }
+
+    /**
+     * {@link #load}, except that a config.yml that cannot be read is replaced (see the class
+     * comment) instead of failing. {@link Loaded#fallback()} says when that happened.
+     *
+     * @throws IOException only when the bundled template cannot be parsed
+     */
+    public static Loaded loadForStartup(Path dataFolder, String template) throws IOException {
+        try {
+            return load(dataFolder, template);
+        } catch (IOException e) {
+            List<String> problems = new ArrayList<>();
+            Path lastGood = dataFolder.resolve(LAST_GOOD);
+            if (Files.isRegularFile(lastGood)) {
+                try {
+                    ProxySettings settings = ProxySettings.read(new ConfigReader(parse(lastGood)));
+                    return new Loaded(settings, List.of(), List.of(), "config.yml cannot be used (" + e.getMessage()
+                            + "). HardcoreBan keeps enforcing with the last configuration that loaded ("
+                            + LAST_GOOD + ") until config.yml is fixed; then run /vhardcoreban reload.", true);
+                } catch (IOException unreadable) {
+                    problems.add(LAST_GOOD + " cannot be read either: " + unreadable.getMessage());
+                }
+            }
+            ConfigSource defaults = new FailClosedSource(parseText(template, "the bundled " + CONFIG));
+            ProxySettings settings = ProxySettings.read(new ConfigReader(defaults));
+            return new Loaded(settings, List.copyOf(problems), List.of(), "config.yml cannot be used ("
+                    + e.getMessage() + ") and there is no earlier configuration to fall back on. HardcoreBan runs on "
+                    + "the defaults with fail-closed ON and without a database: connections to "
+                    + String.join(", ", settings.hardcoreServers()) + " are REFUSED and other hardcore servers "
+                    + "are only protected by their own HardcoreBan until config.yml is fixed and the proxy "
+                    + "restarted.", false);
+        }
     }
 
     static ConfigSource parse(Path file) throws IOException {
-        String text = Files.readString(file, StandardCharsets.UTF_8);
+        return parseText(Files.readString(file, StandardCharsets.UTF_8), file.getFileName().toString());
+    }
+
+    private static ConfigSource parseText(String text, String name) throws IOException {
         Object root;
         try {
             root = new Yaml(new SafeConstructor(new LoaderOptions())).load(text);
         } catch (YAMLException e) {
-            throw new IOException(file.getFileName() + " is not valid YAML: " + firstLine(e.getMessage()), e);
+            throw new IOException(name + " is not valid YAML: " + firstLine(e.getMessage()), e);
         }
         if (root != null && !(root instanceof Map<?, ?>)) {
-            throw new IOException(file.getFileName() + " is not valid YAML: the top level must be a section");
+            throw new IOException(name + " is not valid YAML: the top level must be a section");
         }
         return new MapConfigSource((Map<?, ?>) root);
     }

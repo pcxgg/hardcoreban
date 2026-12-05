@@ -21,6 +21,7 @@ import sh.pcx.hardcoreban.common.config.StorageType;
 import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.service.StorageThread;
 import sh.pcx.hardcoreban.common.storage.SqlBanStorage;
+import sh.pcx.hardcoreban.common.storage.UnavailableStorage;
 
 /**
  * HardcoreBan for Velocity: keeps banned players off the hardcore servers.
@@ -61,6 +62,8 @@ public final class HardcoreBanVelocity {
     private volatile ProxySettings settings;
     private volatile BanService service;
     private StorageThread storageThread;
+    /** False while running on stand-in defaults because config.yml could not be read. */
+    private volatile boolean storageKnown = true;
 
     @Inject
     public HardcoreBanVelocity(ProxyServer proxy, Logger logger, @DataDirectory Path dataDirectory) {
@@ -74,18 +77,39 @@ public final class HardcoreBanVelocity {
     public void onProxyInitialize(ProxyInitializeEvent event) {
         ProxyConfigFiles.Loaded loaded;
         try {
-            loaded = ProxyConfigFiles.load(dataDirectory, bundledConfig());
+            // Never fails over a broken config.yml: that must not switch enforcement off.
+            loaded = ProxyConfigFiles.loadForStartup(dataDirectory, bundledConfig());
         } catch (IOException e) {
-            logger.error("Cannot read the configuration: {} - HardcoreBan enforces no bans on this proxy "
-                    + "until this is fixed", e.getMessage());
+            logger.error("The plugin jar is damaged: {} - HardcoreBan enforces no bans on this proxy until it "
+                    + "is replaced", e.getMessage());
             return;
         }
         settings = loaded.settings();
+        storageKnown = loaded.storageKnown();
+        if (loaded.fallback() != null) {
+            logger.error("****************************************************************");
+            logger.error(loaded.fallback());
+            logger.error("****************************************************************");
+        }
         loaded.notices().forEach(logger::info);
         loaded.problems().forEach(problem -> logger.warn("config.yml: {}", problem));
 
         StorageSettings storage = settings.storage();
-        if (storage.type() == StorageType.MYSQL) {
+        if (!storageKnown) {
+            // No database to read: the ban list stays unknown and fail-closed refuses connections.
+            storageThread = new StorageThread("HardcoreBan-storage");
+            BanService bans = new BanService(
+                    new UnavailableStorage("config.yml cannot be read, so the database is unknown"),
+                    storageThread,
+                    System::currentTimeMillis,
+                    log,
+                    new BanService.Options(true, storage.refreshIntervalMs(), storage.retryIntervalMs(), 0),
+                    true,
+                    null);
+            bans.start();
+            storageThread.startMaintenance(bans, 1000);
+            service = bans;
+        } else if (storage.type() == StorageType.MYSQL) {
             storageThread = new StorageThread("HardcoreBan-storage");
             BanService bans = new BanService(
                     new SqlBanStorage(storage, dataDirectory, true, log::info),
@@ -137,7 +161,9 @@ public final class HardcoreBanVelocity {
             logger.warn("Reload failed: {}", e.getMessage());
             return new ReloadResult(List.of(), false, e.getMessage());
         }
-        boolean storageChanged = settings == null || !loaded.settings().storage().equals(settings.storage());
+        // Started without a usable config.yml: the database only opens after a restart.
+        boolean storageChanged = settings == null || !storageKnown
+                || !loaded.settings().storage().equals(settings.storage());
         settings = loaded.settings();
         BanService bans = service;
         if (bans != null) {
