@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -11,6 +12,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.inventory.meta.ItemMeta;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
 
 /**
@@ -43,6 +45,21 @@ final class PaperText implements Text {
     public void disallow(AsyncPlayerPreLoginEvent event, AsyncPlayerPreLoginEvent.Result result, String template,
                          Map<String, String> placeholders) {
         event.disallow(result, render(template, placeholders));
+    }
+
+    @Override
+    public void decorate(ItemMeta meta, String nameTemplate, List<String> loreTemplates,
+                         Map<String, String> placeholders) {
+        meta.displayName(item(nameTemplate, placeholders));
+        List<Component> lore = new ArrayList<>(loreTemplates.size());
+        for (String line : loreTemplates) {
+            lore.add(item(line, placeholders));
+        }
+        meta.lore(lore.isEmpty() ? null : lore);
+    }
+
+    private Component item(String template, Map<String, String> placeholders) {
+        return render(template, placeholders).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 
     @Override

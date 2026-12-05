@@ -17,6 +17,7 @@ import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.listener.CombatListener;
 import sh.pcx.hardcoreban.bukkit.listener.PlayerListener;
+import sh.pcx.hardcoreban.bukkit.listener.ReviveItemListener;
 import sh.pcx.hardcoreban.bukkit.platform.Platform;
 import sh.pcx.hardcoreban.bukkit.platform.Scheduler;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
@@ -57,6 +58,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private StorageThread storageThread;
     private BanService service;
     private Enforcement enforcement;
+    private ReviveItems reviveItems;
     private final CombatTracker combat = new CombatTracker(System::currentTimeMillis);
 
     @Override
@@ -100,7 +102,10 @@ public class HardcoreBanPlugin extends JavaPlugin {
         storageThread.startMaintenance(service, 1000);
 
         registerRankPermissions();
+        reviveItems = new ReviveItems(this);
+        reviveItems.updateRecipe();
         getServer().getPluginManager().registerEvents(new PlayerListener(this, enforcement), this);
+        getServer().getPluginManager().registerEvents(new ReviveItemListener(this), this);
         getServer().getPluginManager().registerEvents(new CombatListener(this, enforcement, combat), this);
         HardcoreBanCommand command = new HardcoreBanCommand(this);
         PluginCommand pluginCommand = Objects.requireNonNull(getCommand("hardcoreban"), "plugin.yml command");
@@ -122,6 +127,13 @@ public class HardcoreBanPlugin extends JavaPlugin {
             platform.scheduler().cancelAll();
         }
         combat.clearAll();
+        if (reviveItems != null) {
+            try {
+                reviveItems.removeRecipe();
+            } catch (RuntimeException e) {
+                getLogger().fine("Could not remove the revive recipe: " + e);
+            }
+        }
         if (storageThread != null && !storageThread.stop(STOP_TIMEOUT_MS)) {
             getLogger().warning("The database thread did not finish within " + STOP_TIMEOUT_MS + " ms");
         }
@@ -151,6 +163,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
         messages = loaded.messages();
         service.setFailClosed(settings.failClosed());
         registerRankPermissions();
+        scheduler().runGlobal(reviveItems::updateRecipe);
         loaded.notices().forEach(getLogger()::info);
         loaded.problems().forEach(problem -> getLogger().warning("config.yml: " + problem));
         return new ReloadResult(loaded.problems(), storageChanged, null);
@@ -197,6 +210,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /** Who is in combat, for the combat-log rule. */
     public CombatTracker combat() {
         return combat;
+    }
+
+    /** The revive item and its recipe. */
+    public ReviveItems reviveItems() {
+        return reviveItems;
     }
 
     public PaperSettings settings() {

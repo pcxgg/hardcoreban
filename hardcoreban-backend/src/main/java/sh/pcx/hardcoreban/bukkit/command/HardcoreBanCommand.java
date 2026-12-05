@@ -65,8 +65,17 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         void run(CommandSender sender, String label, String[] args);
     }
 
-    private record Subcommand(String name, List<String> aliases, String permission, String syntax,
-                              String description, Handler handler) {
+    /**
+     * @param itemPermission a second permission that also allows the subcommand while the revive
+     *                       item is on, null for none
+     */
+    private record Subcommand(String name, List<String> aliases, String permission, String itemPermission,
+                              String syntax, String description, Handler handler) {
+
+        Subcommand(String name, List<String> aliases, String permission, String syntax, String description,
+                   Handler handler) {
+            this(name, aliases, permission, null, syntax, description, handler);
+        }
 
         boolean matches(String word) {
             return name.equals(word) || aliases.contains(word);
@@ -95,6 +104,10 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                         "Show a player's past bans", this::history),
                 new Subcommand("lives", List.of(), "hardcoreban.lives", "<player> [add|set|remove <amount>]",
                         "Show or change a player's lives", this::lives),
+                new Subcommand("revive", List.of(), REVIVE_PERMISSION, REVIVE_ITEM_PERMISSION, "<player> [reason]",
+                        "Revive a banned player", this::revive),
+                new Subcommand("reviveitem", List.of(), "hardcoreban.reviveitem", "<player> [amount]",
+                        "Give a player revive items", this::reviveItem),
                 new Subcommand("reload", List.of(), "hardcoreban.reload", "",
                         "Reload config.yml and messages.yml", this::reload),
                 new Subcommand("info", List.of(), "hardcoreban.info", "",
@@ -114,12 +127,18 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             send(sender, "unknown-subcommand", "label", label);
             return true;
         }
-        if (!sender.hasPermission(sub.permission())) {
+        if (!allowed(sub, sender)) {
             send(sender, "no-permission");
             return true;
         }
         sub.handler().run(sender, label, Arrays.copyOfRange(args, 1, args.length));
         return true;
+    }
+
+    /** The item permission only counts while the revive item is switched on. */
+    private boolean allowed(Subcommand sub, CommandSender sender) {
+        return sender.hasPermission(sub.permission()) || sub.itemPermission() != null
+                && plugin.settings().revive().itemEnabled() && sender.hasPermission(sub.itemPermission());
     }
 
     private Subcommand find(String word) {
@@ -135,7 +154,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
     private void help(CommandSender sender, String label) {
         send(sender, "help-header", "version", plugin.getDescription().getVersion());
         for (Subcommand sub : subcommands) {
-            if (sender.hasPermission(sub.permission())) {
+            if (allowed(sub, sender)) {
                 send(sender, "help-entry", "usage", sub.usage(label), "description", sub.description());
             }
         }
@@ -348,6 +367,137 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         });
     }
 
+    public static final String REVIVE_PERMISSION = "hardcoreban.revive";
+    public static final String REVIVE_ITEM_PERMISSION = "hardcoreban.revive.item";
+
+    /**
+     * Staff ({@code hardcoreban.revive}) revive anyone for free. Other players need the revive
+     * item in their main hand (and the experience it costs), and can only revive players who
+     * died, not players banned by staff.
+     */
+    private void revive(CommandSender sender, String label, String[] args) {
+        if (args.length < 1) {
+            usage(sender, label, "revive");
+            return;
+        }
+        String reason = args.length > 1 ? String.join(" ", Arrays.copyOfRange(args, 1, args.length)) : null;
+        boolean staff = sender.hasPermission(REVIVE_PERMISSION);
+        if (!staff && !canPayForRevive(sender)) {
+            return;
+        }
+        lookup(sender, args[0], target -> {
+            Optional<Ban> active = plugin.service().activeBan(target.uuid());
+            if (active.isEmpty()) {
+                send(sender, "not-banned", "player", target.name());
+                return;
+            }
+            Ban ban = active.get();
+            Player reviver = sender instanceof Player player ? player : null;
+            if (!staff) {
+                if (reviver != null && reviver.getUniqueId().equals(ban.uuid())) {
+                    send(sender, "revive-self");
+                    return;
+                }
+                if (ban.source() == BanSource.ADMIN) {
+                    send(sender, "revive-admin-ban", "player", ban.name());
+                    return;
+                }
+                // The hand may have changed while the name was looked up.
+                if (!canPayForRevive(sender)) {
+                    return;
+                }
+            }
+            switch (plugin.enforcement().revive(ban, sender.getName(), reviver, !staff, reason)) {
+                case CANCELLED -> send(sender, "revive-cancelled", "player", ban.name());
+                case NOT_BANNED -> send(sender, "not-banned", "player", ban.name());
+                case REVIVED -> {
+                    if (!staff) {
+                        payForRevive(reviver);
+                    }
+                    send(sender, "revived", "player", ban.name());
+                }
+            }
+        });
+    }
+
+    /** Tells the sender what is missing when they cannot revive with the item. */
+    private boolean canPayForRevive(CommandSender sender) {
+        PaperSettings settings = plugin.settings();
+        if (!settings.revive().itemEnabled() || !sender.hasPermission(REVIVE_ITEM_PERMISSION)) {
+            send(sender, "no-permission");
+            return false;
+        }
+        if (!(sender instanceof Player player)) {
+            send(sender, "players-only");
+            return false;
+        }
+        if (!plugin.reviveItems().isReviveItem(player.getInventory().getItemInMainHand())) {
+            send(sender, "revive-need-item");
+            return false;
+        }
+        int cost = settings.revive().xpCost();
+        if (player.getLevel() < cost) {
+            send(sender, "revive-need-xp", "levels", String.valueOf(cost));
+            return false;
+        }
+        return true;
+    }
+
+    /** Takes one revive item from the main hand and the experience cost. Player's thread. */
+    private void payForRevive(Player player) {
+        org.bukkit.inventory.ItemStack hand = player.getInventory().getItemInMainHand();
+        if (plugin.reviveItems().isReviveItem(hand)) {
+            if (hand.getAmount() <= 1) {
+                player.getInventory().setItemInMainHand(null);
+            } else {
+                hand.setAmount(hand.getAmount() - 1);
+                player.getInventory().setItemInMainHand(hand);
+            }
+        }
+        int cost = plugin.settings().revive().xpCost();
+        if (cost > 0) {
+            player.setLevel(Math.max(0, player.getLevel() - cost));
+        }
+    }
+
+    private void reviveItem(CommandSender sender, String label, String[] args) {
+        if (args.length < 1 || args.length > 2) {
+            usage(sender, label, "reviveitem");
+            return;
+        }
+        int amount = 1;
+        if (args.length == 2) {
+            try {
+                amount = Integer.parseInt(args[1]);
+            } catch (NumberFormatException e) {
+                amount = -1;
+            }
+            if (amount < 1 || amount > 64 * 36) {
+                send(sender, "invalid-number", "amount", args[1]);
+                return;
+            }
+        }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) {
+            send(sender, "player-offline", "player", args[0]);
+            return;
+        }
+        int count = amount;
+        plugin.scheduler().runForEntity(target, () -> {
+            org.bukkit.inventory.ItemStack items = plugin.reviveItems().create(1);
+            int left = count;
+            while (left > 0) {
+                org.bukkit.inventory.ItemStack stack = items.clone();
+                stack.setAmount(Math.min(left, stack.getMaxStackSize()));
+                left -= stack.getAmount();
+                for (org.bukkit.inventory.ItemStack rest : target.getInventory().addItem(stack).values()) {
+                    target.getWorld().dropItemNaturally(target.getLocation(), rest);
+                }
+            }
+        }, null);
+        send(sender, "revive-item-given", "player", target.getName(), "amount", String.valueOf(count));
+    }
+
     static String status(HistoryEntry entry, long now) {
         Ban ban = entry.ban();
         if (entry.isOpen()) {
@@ -479,7 +629,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 out.add("help");
             }
             for (Subcommand sub : subcommands) {
-                if (sender.hasPermission(sub.permission())) {
+                if (allowed(sub, sender)) {
                     if (sub.name().startsWith(prefix)) {
                         out.add(sub.name());
                     }
@@ -493,7 +643,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             return out;
         }
         Subcommand sub = find(args[0]);
-        if (sub == null || !sender.hasPermission(sub.permission())) {
+        if (sub == null || !allowed(sub, sender)) {
             return List.of();
         }
         String current = args[args.length - 1];
@@ -506,6 +656,9 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             case "list" -> index == 0 ? pageNumbers(current) : List.of();
             case "lives" -> index == 0 ? names(current, true, true, false)
                     : index == 1 ? startingWith(LIVES_ACTIONS, current) : List.of();
+            case "revive" -> index == 0 ? names(current, false, false, true) : List.of();
+            case "reviveitem" -> index == 0 ? names(current, true, false, false)
+                    : index == 1 ? startingWith(List.of("1", "16", "64"), current) : List.of();
             default -> List.of();
         };
     }

@@ -82,6 +82,27 @@ history-header: "<gold>Ban history of <player>, newest first:"
 history-entry: "<yellow> - <gray><date></gray> <white><source></white>, <duration>: <status>"
 # <player>
 history-empty: "<yellow><player> has never been banned."
+# <player>
+revived: "<green>Revived <white><player></white>."
+# Sent to a revived player who is online. <by>: who revived them.
+revived-by: "<green><by> revived you!"
+# <player>
+revive-cancelled: "<yellow>Another plugin stopped the revive of <player>."
+revive-self: "<red>You cannot revive yourself."
+# <player>
+revive-admin-ban: "<red><player> was banned by staff and cannot be revived with an item."
+revive-need-item: "<red>Hold a revive item in your main hand to revive someone."
+# <levels>
+revive-need-xp: "<red>Reviving someone costs <levels> experience levels."
+# Lore of the revive item; <newline> starts a new line.
+revive-item-lore: "<gray>Revives a player who died in hardcore mode.<newline><gray>Hold it and use <white>/hcb revive <player>"
+# Sent when a player right-clicks with the revive item.
+revive-item-hint: "<yellow>To revive someone, hold this and use <white>/hcb revive <player></white>."
+# <player>, <amount>
+revive-item-given: "<green>Gave <white><player></white> <amount> revive item(s)."
+# <player>
+player-offline: "<red><player> is not online."
+players-only: "<red>Only players can do that."
 reload-done: "<green>HardcoreBan reloaded."
 # <problem>
 reload-problem: "<yellow>Config: <problem>"

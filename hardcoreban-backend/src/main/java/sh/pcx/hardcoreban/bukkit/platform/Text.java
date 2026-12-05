@@ -1,9 +1,11 @@
 package sh.pcx.hardcoreban.bukkit.platform;
 
+import java.util.List;
 import java.util.Map;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * MiniMessage output without Adventure types in the shared code. Paper and Folia render with
@@ -25,6 +27,9 @@ public interface Text {
     /** Refuses a login with the rendered message. */
     void disallow(AsyncPlayerPreLoginEvent event, AsyncPlayerPreLoginEvent.Result result, String template,
                   Map<String, String> placeholders);
+
+    /** Sets an item's display name and lore lines (not italic unless the template says so). */
+    void decorate(ItemMeta meta, String nameTemplate, List<String> loreTemplates, Map<String, String> placeholders);
 
     /** The rendered message without formatting; for logs. */
     String plain(String template, Map<String, String> placeholders);

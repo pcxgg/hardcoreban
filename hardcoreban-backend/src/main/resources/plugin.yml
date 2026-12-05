@@ -22,6 +22,8 @@ permissions:
       hardcoreban.list: true
       hardcoreban.history: true
       hardcoreban.lives: true
+      hardcoreban.revive: true
+      hardcoreban.reviveitem: true
       hardcoreban.reload: true
       hardcoreban.info: true
   hardcoreban.ban:
@@ -41,6 +43,15 @@ permissions:
     default: op
   hardcoreban.lives:
     description: /hardcoreban lives (show and change lives)
+    default: op
+  hardcoreban.revive:
+    description: /hardcoreban revive for free, without a revive item
+    default: op
+  hardcoreban.revive.item:
+    description: /hardcoreban revive while holding a revive item (when revive.item.enabled is on)
+    default: true
+  hardcoreban.reviveitem:
+    description: /hardcoreban reviveitem (give revive items)
     default: op
   hardcoreban.reload:
     description: /hardcoreban reload

@@ -166,4 +166,34 @@ class SettingsTest {
         assertEquals(SpectatorSettings.RestoreAt.SPAWN, spectator.restoreAt());
         assertTrue(reader.problems().get(0).startsWith("spectator-mode.location:"), reader.problems().toString());
     }
+
+    @Test
+    void reviveItemDefaultsAndRecipeValidation() {
+        ReviveSettings defaults = PaperSettings.read(new ConfigReader(source())).revive();
+        assertFalse(defaults.itemEnabled());
+        assertFalse(defaults.recipeEnabled());
+        assertEquals("NETHER_STAR", defaults.material());
+        assertEquals(List.of("GDG", "DTD", "GDG"), defaults.shape());
+
+        ConfigReader reader = new ConfigReader(source(
+                "revive.item.enabled", true,
+                "revive.item.material", "totem_of_undying",
+                "revive.item.xp-cost", 10,
+                "revive.item.recipe.enabled", true,
+                "revive.item.recipe.shape", List.of("AB", "BA"),
+                "revive.item.recipe.ingredients", Map.of("A", "diamond", "B", "emerald")));
+        ReviveSettings revive = PaperSettings.read(reader).revive();
+        assertEquals(List.of(), reader.problems());
+        assertTrue(revive.recipeEnabled());
+        assertEquals("TOTEM_OF_UNDYING", revive.material());
+        assertEquals(10, revive.xpCost());
+        assertEquals("DIAMOND", revive.ingredients().get('A'));
+
+        reader = new ConfigReader(source(
+                "revive.item.enabled", true,
+                "revive.item.recipe.enabled", true,
+                "revive.item.recipe.shape", List.of("AX")));
+        assertFalse(PaperSettings.read(reader).revive().recipeEnabled());
+        assertEquals(1, reader.problems().size(), reader.problems().toString());
+    }
 }

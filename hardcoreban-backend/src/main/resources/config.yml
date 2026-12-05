@@ -40,6 +40,37 @@ spectator-mode:
   # Used with restore-at: location. "<world> <x> <y> <z>" or "<world> <x> <y> <z> <yaw> <pitch>".
   location: "world 0 100 0"
 
+# Reviving: staff with hardcoreban.revive use /hardcoreban revive <player> for free.
+revive:
+  # The revive item lets any player with hardcoreban.revive.item (everyone by default)
+  # revive a player who died: hold it and run /hardcoreban revive <player>. It is used up.
+  # Staff hand it out with /hardcoreban reviveitem <player> [amount].
+  item:
+    enabled: false
+    # Any item material, for example NETHER_STAR or TOTEM_OF_UNDYING.
+    material: "NETHER_STAR"
+    # Display name, in MiniMessage format. The lore is revive-item-lore in messages.yml.
+    name: "<gold>Revive Token"
+    # Custom model data for resource packs. 0 = none.
+    custom-model-data: 0
+    # Item model, for example "minecraft:totem_of_undying" (Minecraft 1.21.4 and later).
+    # Empty = none.
+    item-model: ""
+    # Experience levels a revive with the item costs. 0 = free.
+    xp-cost: 0
+    recipe:
+      # Let players craft the revive item.
+      enabled: false
+      # Rows of the crafting grid; each character is an ingredient below, a space is empty.
+      shape:
+        - "GDG"
+        - "DTD"
+        - "GDG"
+      ingredients:
+        G: "GOLD_BLOCK"
+        D: "DIAMOND"
+        T: "TOTEM_OF_UNDYING"
+
 # Game mode a player gets back when they return after their ban: SURVIVAL, ADVENTURE or
 # CREATIVE. Only players HardcoreBan itself put into spectator mode are changed; staff who
 # are in spectator mode are never touched.

@@ -13,6 +13,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
 
@@ -59,6 +60,18 @@ final class SpigotText implements Text {
     public void disallow(AsyncPlayerPreLoginEvent event, AsyncPlayerPreLoginEvent.Result result, String template,
                          Map<String, String> placeholders) {
         event.disallow(result, LEGACY.serialize(render(template, placeholders)));
+    }
+
+    @Override
+    public void decorate(ItemMeta meta, String nameTemplate, List<String> loreTemplates,
+                         Map<String, String> placeholders) {
+        // Spigot turns legacy text that starts with a colour into a non-italic name.
+        meta.setDisplayName(LEGACY.serialize(render(nameTemplate, placeholders)));
+        List<String> lore = new ArrayList<>(loreTemplates.size());
+        for (String line : loreTemplates) {
+            lore.add(LEGACY.serialize(render(line, placeholders)));
+        }
+        meta.setLore(lore.isEmpty() ? null : lore);
     }
 
     @Override

@@ -15,6 +15,7 @@ import org.bukkit.entity.Player;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreBanEvent;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreLifeLostEvent;
+import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreReviveEvent;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreUnbanEvent;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
@@ -356,9 +357,45 @@ public final class Enforcement implements BanService.Listener {
      * @return the lifted ban, empty when the player was not banned
      */
     public Optional<Ban> pardon(UUID uuid, String by, String reason) {
-        Optional<Ban> lifted = service().unban(uuid, LiftType.PARDONED, by, reason);
+        return lift(uuid, LiftType.PARDONED, by, reason);
+    }
+
+    /**
+     * Revives a banned player: fires {@link PlayerHardcoreReviveEvent} and, unless it is
+     * cancelled, lifts the ban as REVIVED (the history records {@code reviverName}) and fires
+     * {@link PlayerHardcoreUnbanEvent}. The player keeps the lives they were given with the ban.
+     * Call on the reviver's thread (see {@link sh.pcx.hardcoreban.bukkit.platform.Scheduler#runFor}).
+     *
+     * @param reviver  the reviving player, null for the console
+     * @param itemUsed whether the revive costs a revive item
+     * @return whether the player was revived, or why not
+     */
+    public RevivedResult revive(Ban ban, String reviverName, Player reviver, boolean itemUsed, String reason) {
+        PlayerHardcoreReviveEvent event = new PlayerHardcoreReviveEvent(ban, reviverName, reviver, itemUsed, reason);
+        Bukkit.getPluginManager().callEvent(event);
+        if (event.isCancelled()) {
+            return RevivedResult.CANCELLED;
+        }
+        Optional<Ban> lifted = lift(ban.uuid(), LiftType.REVIVED, reviverName, reason);
+        if (lifted.isEmpty()) {
+            return RevivedResult.NOT_BANNED;
+        }
+        plugin.log().info(reviverName + " revived " + ban.name() + (itemUsed ? " with a revive item" : "")
+                + (reason == null ? "" : " (" + reason + ")"));
+        Player player = Bukkit.getPlayer(ban.uuid());
+        if (player != null) {
+            plugin.scheduler().runForEntity(player, () -> plugin.text().send(player,
+                    plugin.messages().get("revived-by"), Messages.placeholders("by", reviverName)), null);
+        }
+        return RevivedResult.REVIVED;
+    }
+
+    public enum RevivedResult { REVIVED, CANCELLED, NOT_BANNED }
+
+    private Optional<Ban> lift(UUID uuid, LiftType type, String by, String reason) {
+        Optional<Ban> lifted = service().unban(uuid, type, by, reason);
         lifted.ifPresent(ban -> {
-            Bukkit.getPluginManager().callEvent(new PlayerHardcoreUnbanEvent(ban, LiftType.PARDONED, by, reason, false));
+            Bukkit.getPluginManager().callEvent(new PlayerHardcoreUnbanEvent(ban, type, by, reason, false));
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 plugin.scheduler().runForEntity(player, () -> restoreIfNeeded(player), null);

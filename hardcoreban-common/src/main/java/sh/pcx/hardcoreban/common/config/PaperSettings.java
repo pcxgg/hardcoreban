@@ -25,13 +25,15 @@ import sh.pcx.hardcoreban.common.world.WorldMatcher;
  * @param deathCauses    which kinds of death count
  * @param combatLog      leaving while in combat counts as a death (off by default)
  * @param spectatorMode  death bans keep the player online as a spectator (off by default)
+ * @param revive         the player-usable revive item (off by default)
  */
 public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
                             int kickDelayTicks, String resetGameMode, boolean failClosed,
                             boolean debug, StorageSettings storage, LivesSettings lives,
                             KillerRewardSettings killerReward, EscalationSettings escalation,
                             List<RankSettings> ranks, long gracePeriodMs, DeathCauseFilter deathCauses,
-                            CombatLogSettings combatLog, SpectatorSettings spectatorMode) {
+                            CombatLogSettings combatLog, SpectatorSettings spectatorMode,
+                            ReviveSettings revive) {
 
     /** Current {@code config-version}. 1.1.x files have none. */
     public static final int CONFIG_VERSION = 2;
@@ -76,6 +78,7 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                 grace,
                 DeathCauseFilter.read(reader),
                 CombatLogSettings.read(reader),
-                SpectatorSettings.read(reader));
+                SpectatorSettings.read(reader),
+                ReviveSettings.read(reader));
     }
 }
