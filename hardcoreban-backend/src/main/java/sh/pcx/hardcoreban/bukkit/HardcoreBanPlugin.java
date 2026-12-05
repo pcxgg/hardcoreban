@@ -10,6 +10,7 @@ import java.util.logging.Level;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import sh.pcx.hardcoreban.bukkit.bedrock.Bedrock;
@@ -17,6 +18,8 @@ import sh.pcx.hardcoreban.bukkit.command.HardcoreBanCommand;
 import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.gui.AdminGui;
+import sh.pcx.hardcoreban.bukkit.placeholder.HardcoreBanExpansion;
+import sh.pcx.hardcoreban.bukkit.placeholder.Placeholders;
 import sh.pcx.hardcoreban.bukkit.listener.CombatListener;
 import sh.pcx.hardcoreban.bukkit.listener.PlayerListener;
 import sh.pcx.hardcoreban.bukkit.listener.ReviveItemListener;
@@ -67,6 +70,8 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private DiscordWebhook webhook;
     private volatile Bedrock bedrock = Bedrock.NONE;
     private AdminGui adminGui;
+    private Placeholders placeholders;
+    private Runnable unregisterExpansion;
 
     @Override
     public void onEnable() {
@@ -120,6 +125,8 @@ public class HardcoreBanPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new CombatListener(this, enforcement, combat), this);
         adminGui = new AdminGui(this);
         getServer().getPluginManager().registerEvents(adminGui, this);
+        placeholders = new Placeholders(this);
+        registerPlaceholderExpansion();
         HardcoreBanCommand command = new HardcoreBanCommand(this);
         PluginCommand pluginCommand = Objects.requireNonNull(getCommand("hardcoreban"), "plugin.yml command");
         pluginCommand.setExecutor(command);
@@ -130,8 +137,33 @@ public class HardcoreBanPlugin extends JavaPlugin {
                 + platform.type().displayName() + ", storage: " + storage.describe());
     }
 
+    private void registerPlaceholderExpansion() {
+        Plugin placeholderApi = getServer().getPluginManager().getPlugin("PlaceholderAPI");
+        if (placeholderApi == null || !placeholderApi.isEnabled()) {
+            return;
+        }
+        try {
+            unregisterExpansion = HardcoreBanExpansion.register(this, placeholders);
+            if (unregisterExpansion != null) {
+                getLogger().info("Registered the PlaceholderAPI placeholders %hardcoreban_...%");
+            } else {
+                getLogger().warning("PlaceholderAPI did not accept the %hardcoreban_...% placeholders");
+            }
+        } catch (LinkageError | RuntimeException e) {
+            getLogger().warning("Could not register the PlaceholderAPI placeholders: " + e);
+        }
+    }
+
     @Override
     public void onDisable() {
+        if (unregisterExpansion != null) {
+            try {
+                unregisterExpansion.run();
+            } catch (LinkageError | RuntimeException e) {
+                getLogger().fine("Could not unregister the placeholders: " + e);
+            }
+            unregisterExpansion = null;
+        }
         if (service != null) {
             // Nothing may be scheduled from the storage thread once the scheduler is gone.
             service.setListener(new BanService.Listener() { });
@@ -241,6 +273,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /** The revive item and its recipe. */
     public ReviveItems reviveItems() {
         return reviveItems;
+    }
+
+    /** The values of the %hardcoreban_...% placeholders. Any thread. */
+    public Placeholders placeholders() {
+        return placeholders;
     }
 
     /** The /hardcoreban gui menus. */

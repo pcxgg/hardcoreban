@@ -34,6 +34,10 @@ repositories {
         url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/'
         content { includeGroup 'org.spigotmc' }
     }
+    maven {
+        url = 'https://repo.extendedclip.com/releases/'
+        content { includeGroup 'me.clip' }
+    }
     // MockBukkit 26.3 comes from the pcxgg fork, published to mavenLocal (see bootstrap-forks).
     mavenLocal {
         content { includeGroup 'org.mockbukkit.mockbukkit' }
@@ -49,6 +53,8 @@ sourceSets {
 
 dependencies {
     compileOnly libs.spigot.api
+    // Soft dependency: the expansion class is only loaded when PlaceholderAPI is installed.
+    compileOnly(libs.placeholderapi) { transitive = false }
     // Shaded. HikariCP comes with it and is relocated below; the JDBC drivers (sqlite-jdbc,
     // mysql-connector-j) and slf4j-api are part of every Spigot and Paper server.
     implementation project(':hardcoreban-common')
@@ -70,6 +76,7 @@ dependencies {
     // mocks, with the paper source set on the classpath (MockBukkit is detected as Paper).
     testImplementation sourceSets.paper.output
     testImplementation libs.paper.api.test
+    testImplementation(libs.placeholderapi) { transitive = false }
     testImplementation(libs.mockbukkit) {
         exclude group: 'org.jetbrains.kotlin'
         exclude group: 'org.jetbrains.kotlinx'

@@ -164,7 +164,8 @@ gui-expiry-changed: "<green>The ban of <white><player></white> now ends in <time
 
 # ---------------------------------------------------------------- statistics
 
-# A player's status, used by /hardcoreban stats and the %hardcoreban_status% placeholder.
+# A player's status, used by /hardcoreban stats and the %hardcoreban_status% placeholder
+# (PlaceholderAPI). The lives-prefix messages above are %hardcoreban_lives_prefix%.
 status-alive: "alive"
 status-banned: "banned"
 status-spectator: "spectator"
