@@ -1,0 +1,188 @@
+package sh.pcx.hardcoreban.bukkit;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.logging.Level;
+import org.bukkit.plugin.java.JavaPlugin;
+import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
+import sh.pcx.hardcoreban.bukkit.config.Messages;
+import sh.pcx.hardcoreban.bukkit.listener.PlayerListener;
+import sh.pcx.hardcoreban.bukkit.platform.Platform;
+import sh.pcx.hardcoreban.bukkit.platform.Scheduler;
+import sh.pcx.hardcoreban.bukkit.platform.Text;
+import sh.pcx.hardcoreban.common.config.PaperSettings;
+import sh.pcx.hardcoreban.common.config.StorageSettings;
+import sh.pcx.hardcoreban.common.service.BanService;
+import sh.pcx.hardcoreban.common.service.PendingJournal;
+import sh.pcx.hardcoreban.common.service.PluginLog;
+import sh.pcx.hardcoreban.common.service.StorageThread;
+import sh.pcx.hardcoreban.common.storage.SqlBanStorage;
+
+/**
+ * HardcoreBan for Spigot, Paper and Folia. Wires the platform layer, the settings and the
+ * cached {@link BanService} together; game behaviour lives in {@link Enforcement}.
+ *
+ * <p>No library is downloaded at runtime: HikariCP is shaded and relocated into the jar, and
+ * the JDBC drivers (sqlite-jdbc, mysql-connector-j) come with every Spigot and Paper server,
+ * so the plugin starts offline.
+ */
+public class HardcoreBanPlugin extends JavaPlugin {
+
+    /** Milliseconds the storage thread gets to finish its current task on shutdown. */
+    private static final long STOP_TIMEOUT_MS = 5000;
+
+    /**
+     * @param problems       config values that were rejected
+     * @param storageChanged the storage section changed; it applies after a restart
+     * @param error          why the files could not be read, null on success
+     */
+    public record ReloadResult(List<String> problems, boolean storageChanged, String error) {
+    }
+
+    private Platform platform;
+    private volatile PaperSettings settings;
+    private volatile Messages messages;
+    private BukkitLog log;
+    private StorageThread storageThread;
+    private BanService service;
+    private Enforcement enforcement;
+
+    @Override
+    public void onEnable() {
+        log = new BukkitLog(getLogger(), () -> settings != null && settings.debug());
+        try {
+            platform = Platform.create(this);
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE, e.getMessage() + " - HardcoreBan is disabled and enforces no bans", e);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        ConfigFiles.Loaded loaded;
+        try {
+            loaded = ConfigFiles.load(dataFolder(), this::bundled);
+        } catch (IOException e) {
+            getLogger().severe("Cannot read the configuration: " + e.getMessage()
+                    + " - HardcoreBan is disabled and enforces no bans until this is fixed");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        settings = loaded.settings();
+        messages = loaded.messages();
+        loaded.notices().forEach(getLogger()::info);
+        loaded.problems().forEach(problem -> getLogger().warning("config.yml: " + problem));
+
+        StorageSettings storage = settings.storage();
+        storageThread = new StorageThread("HardcoreBan-storage");
+        service = new BanService(
+                new SqlBanStorage(storage, dataFolder(), false, log::info),
+                storageThread,
+                System::currentTimeMillis,
+                log,
+                new BanService.Options(false, storage.refreshIntervalMs(), storage.retryIntervalMs(), 0),
+                settings.failClosed(),
+                new PendingJournal(dataFolder().resolve("pending-writes.bin")));
+        enforcement = new Enforcement(this);
+        service.setListener(enforcement);
+        service.start();
+        storageThread.startMaintenance(service, 1000);
+
+        getServer().getPluginManager().registerEvents(new PlayerListener(this, enforcement), this);
+
+        getLogger().info("HardcoreBan " + getDescription().getVersion() + " enabled on "
+                + platform.type().displayName() + ", storage: " + storage.describe());
+    }
+
+    @Override
+    public void onDisable() {
+        if (service != null) {
+            // Nothing may be scheduled from the storage thread once the scheduler is gone.
+            service.setListener(new BanService.Listener() { });
+        }
+        if (platform != null) {
+            platform.scheduler().cancelAll();
+        }
+        if (storageThread != null && !storageThread.stop(STOP_TIMEOUT_MS)) {
+            getLogger().warning("The database thread did not finish within " + STOP_TIMEOUT_MS + " ms");
+        }
+        if (service != null) {
+            service.close();
+        }
+        if (platform != null) {
+            platform.close();
+        }
+        storageThread = null;
+    }
+
+    /**
+     * Re-reads config.yml and messages.yml. Everything but the storage section applies at
+     * once; on failure the previous settings stay active.
+     */
+    public ReloadResult reload() {
+        ConfigFiles.Loaded loaded;
+        try {
+            loaded = ConfigFiles.load(dataFolder(), this::bundled);
+        } catch (IOException e) {
+            getLogger().warning("Reload failed: " + e.getMessage());
+            return new ReloadResult(List.of(), false, e.getMessage());
+        }
+        boolean storageChanged = !loaded.settings().storage().equals(settings.storage());
+        settings = loaded.settings();
+        messages = loaded.messages();
+        service.setFailClosed(settings.failClosed());
+        loaded.notices().forEach(getLogger()::info);
+        loaded.problems().forEach(problem -> getLogger().warning("config.yml: " + problem));
+        return new ReloadResult(loaded.problems(), storageChanged, null);
+    }
+
+    private String bundled(String name) throws IOException {
+        try (InputStream in = getResource(name)) {
+            if (in == null) {
+                throw new IOException(name + " is missing from the plugin jar");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private Path dataFolder() {
+        return getDataFolder().toPath();
+    }
+
+    // ------------------------------------------------------------------ accessors
+
+    /** The ban cache and database. Safe to use from any thread. */
+    public BanService service() {
+        return service;
+    }
+
+    public Enforcement enforcement() {
+        return enforcement;
+    }
+
+    public PaperSettings settings() {
+        return settings;
+    }
+
+    public Messages messages() {
+        return messages;
+    }
+
+    public Platform platform() {
+        return platform;
+    }
+
+    public Scheduler scheduler() {
+        return platform.scheduler();
+    }
+
+    public Text text() {
+        return platform.text();
+    }
+
+    public PluginLog log() {
+        return log;
+    }
+}

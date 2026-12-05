@@ -1,0 +1,44 @@
+name: HardcoreBan
+version: '${version}'
+main: sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin
+api-version: '1.21'
+folia-supported: true
+description: Temporarily bans players when they die in hardcore mode
+authors: [Reset64]
+website: https://github.com/pcxgg/HardcoreBan
+permissions:
+  hardcoreban.admin:
+    description: Every HardcoreBan command
+    default: op
+    children:
+      hardcoreban.ban: true
+      hardcoreban.unban: true
+      hardcoreban.check: true
+      hardcoreban.list: true
+      hardcoreban.history: true
+      hardcoreban.reload: true
+      hardcoreban.info: true
+  hardcoreban.ban:
+    description: /hardcoreban ban
+    default: op
+  hardcoreban.unban:
+    description: /hardcoreban unban and pardon
+    default: op
+  hardcoreban.check:
+    description: /hardcoreban check
+    default: op
+  hardcoreban.list:
+    description: /hardcoreban list
+    default: op
+  hardcoreban.history:
+    description: /hardcoreban history
+    default: op
+  hardcoreban.reload:
+    description: /hardcoreban reload
+    default: op
+  hardcoreban.info:
+    description: /hardcoreban info
+    default: op
+  hardcoreban.bypass:
+    description: Deaths never ban this player. Not given to operators; grant it explicitly.
+    default: false
