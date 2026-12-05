@@ -5,8 +5,9 @@
 # A jar compiled against a newer API binds method descriptors that do not exist on older
 # servers (Paper 26.3 ships Adventure 5; 26.1.2 and 1.21.x ship Adventure 4) and dies with
 # NoSuchMethodError there, while the reverse is safe. 1.21.1 is the first 1.21.x API most
-# servers ran and already has everything the plugin uses (Brigadier lifecycle commands,
-# region/entity/async schedulers, AsyncPlayerPreLoginEvent, persistent data containers).
+# servers ran and already has everything the plugin uses (region/entity/global/async
+# schedulers, AsyncTabCompleteEvent, AsyncPlayerPreLoginEvent, persistent data containers).
+# Commands go through Bukkit's CommandExecutor on every platform, not Paper's Brigadier API.
 # Paper only ever published 1.21.x as -SNAPSHOT, so this is the final timestamped build of
 # 1.21.1-R0.1-SNAPSHOT: a unique, immutable snapshot version.
 paper = "1.21.1-R0.1-20250328.161643-128"
