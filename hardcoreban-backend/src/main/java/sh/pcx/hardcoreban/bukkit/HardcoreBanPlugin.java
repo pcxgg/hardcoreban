@@ -238,6 +238,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
         service.setFailClosed(settings.failClosed());
         registerRankPermissions();
         scheduler().runGlobal(reviveItems::updateRecipe);
+        displays.settingsChanged();
         loaded.notices().forEach(getLogger()::info);
         loaded.problems().forEach(problem -> getLogger().warning("config.yml: " + problem));
         return new ReloadResult(loaded.problems(), storageChanged, null);

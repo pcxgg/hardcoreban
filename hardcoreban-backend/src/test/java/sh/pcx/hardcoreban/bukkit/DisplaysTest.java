@@ -180,5 +180,26 @@ class DisplaysTest extends PluginTestSupport {
         assertNull(alice.nextActionBar());
         assertTrue(noBossBar(alice));
         assertFalse(plugin.settings().displays().anyEnabled());
+        assertFalse(plugin.displays().running(alice.getUniqueId()), "no refresh loop while every display is off");
+    }
+
+    /** A reload that switches a display on starts the loops; one that switches it off ends them. */
+    @Test
+    void aReloadStartsAndEndsTheRefreshLoops() throws Exception {
+        PlayerMock alice = joined("Alice");
+        assertFalse(plugin.displays().running(alice.getUniqueId()));
+        java.nio.file.Path config = plugin.getDataFolder().toPath().resolve("config.yml");
+        String original = java.nio.file.Files.readString(config);
+
+        java.nio.file.Files.writeString(config, original.replace(BOSS_BAR_ON.replace("enabled: true",
+                "enabled: false"), BOSS_BAR_ON).replace("grace-period: \"0\"", "grace-period: \"30m\""));
+        console("hcb reload");
+        await("the loop to start", () -> plugin.displays().running(alice.getUniqueId()));
+        await("the boss bar", () -> !noBossBar(alice));
+
+        java.nio.file.Files.writeString(config, original);
+        console("hcb reload");
+        await("the loop to end", () -> !plugin.displays().running(alice.getUniqueId()));
+        assertTrue(noBossBar(alice));
     }
 }

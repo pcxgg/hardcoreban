@@ -19,10 +19,12 @@ import sh.pcx.hardcoreban.common.time.DurationFormatter;
 
 /**
  * The action-bar lives counter, the boss bar for countdowns (spectator time, combat tag,
- * grace period) and the lives prefix in the player list. Every online player has one refresh loop on their own entity scheduler, so
+ * grace period) and the lives prefix in the player list. While any of them is switched on
+ * ({@link #needed}), every online player has one refresh loop on their own entity scheduler, so
  * it is Folia-safe; the loop only reads the ban cache and the combat tracker and never writes.
- * Settings and per-player preferences are read on every refresh, so a reload or
- * {@code /hardcoreban display} applies within one period.
+ * With all of them off (the default) no loop runs at all. Settings and per-player preferences
+ * are read on every refresh, so {@code /hardcoreban display} applies within one period; a
+ * reload starts or ends the loops ({@link #settingsChanged}).
  */
 public final class Displays {
 
@@ -55,8 +57,28 @@ public final class Displays {
         this.plugin = plugin;
     }
 
-    /** Starts the player's refresh loop. Player's entity thread (the join event). */
+    /**
+     * Whether anything can be drawn at all: the action bar (with lives), the boss bar, or the
+     * lives prefix in the player list (with lives).
+     */
+    static boolean needed(PaperSettings settings) {
+        boolean lives = settings.lives().enabled();
+        return settings.displays().actionBar() && lives || settings.displays().bossBar()
+                || settings.effects().livesInPlayerList() && lives;
+    }
+
+    /**
+     * Starts the player's refresh loop, if any display is on. Player's entity thread (the join
+     * event).
+     */
     public void start(Player player) {
+        if (!needed(plugin.settings())) {
+            Session previous = sessions.remove(player.getUniqueId());
+            if (previous != null) {
+                hide(previous);
+            }
+            return;
+        }
         Session session = new Session(player);
         Session previous = sessions.put(player.getUniqueId(), session);
         if (previous != null) {
@@ -66,13 +88,28 @@ public final class Displays {
         refresh(session);
     }
 
-    /** Starts a loop for everyone already online (enable while players are on). */
+    /** Starts a loop for everyone already online who has none (enable while players are on). */
     void startForOnlinePlayers() {
+        if (!needed(plugin.settings())) {
+            return;
+        }
         plugin.scheduler().runGlobal(() -> {
             for (Player player : Bukkit.getOnlinePlayers()) {
-                plugin.scheduler().runForEntity(player, () -> start(player), null);
+                plugin.scheduler().runForEntity(player, () -> {
+                    if (player.isOnline() && !running(player.getUniqueId())) {
+                        start(player);
+                    }
+                }, null);
             }
         });
+    }
+
+    /**
+     * After a reload: starts the loops when a display was switched on. Loops that are no
+     * longer needed end (and clear what they showed) at their next refresh.
+     */
+    void settingsChanged() {
+        startForOnlinePlayers();
     }
 
     /** Redraws the player's displays now instead of at the next refresh. Any thread. */
@@ -93,7 +130,7 @@ public final class Displays {
 
     private void refresh(Session session) {
         Player player = session.player;
-        if (!player.isOnline() || sessions.get(player.getUniqueId()) != session) {
+        if (!player.isOnline() || sessions.get(player.getUniqueId()) != session || !needed(plugin.settings())) {
             hide(session);
             sessions.remove(player.getUniqueId(), session);
             return;
