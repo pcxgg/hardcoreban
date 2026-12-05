@@ -32,6 +32,72 @@ death:
 # are in spectator mode are never touched.
 reset-gamemode: "SURVIVAL"
 
+# Escalating ban lengths.
+escalation:
+  # constant: every ban lasts ban-duration (or the rank's ban-duration).
+  # ladder: the first ban lasts the first step, the next one the second step, and so on.
+  mode: "constant"
+  # Ban lengths for ban level 1, 2, 3, ... (ladder mode only).
+  ladder:
+    - "1h"
+    - "6h"
+    - "1d"
+    - "7d"
+  # Each full period without a counted death lowers the level by one. 0 = never.
+  decay-after: "7d"
+  # Highest level. Levels past the last step repeat the last step. 0 = number of steps.
+  max-level: 0
+
+# Lives: a counted death costs a life, and only the death that takes the last life bans.
+lives:
+  enabled: false
+  # Lives of a player who has not died yet.
+  starting: 3
+  # Upper limit for regeneration, killer rewards and /hardcoreban lives.
+  max: 3
+  # Lives a player gets back together with the ban that took their last life.
+  # Leave it out to use the starting lives.
+  # after-ban: 3
+  regeneration:
+    # Gain lives over time, counted from the last change. 0 = off. Example: 1d.
+    every: "0"
+    # Lives gained per period.
+    amount: 1
+  # A player who kills another player in a hardcore world gains a life.
+  killer-reward:
+    enabled: false
+    amount: 1
+    # Killing the same victim again within this time gives nothing. 0 = no cooldown.
+    same-victim-cooldown: "1h"
+
+# Ranks. A player with the permission hardcoreban.rank.<name> gets that rank; with several,
+# the highest priority wins. A rank may set ban-duration (constant mode), ladder (ladder
+# mode) and lives (starting and maximum lives). The permissions are not given to operators.
+# Example:
+#   ranks:
+#     vip:
+#       priority: 10
+#       ban-duration: "6h"
+#       lives: 5
+ranks: {}
+
+# Deaths in a player's first part of their time on the server do not count, measured from
+# their first join. 0 = off. Example: 30m.
+grace-period: "0"
+
+# Which kinds of death count. A death that does not count costs nothing.
+death-causes:
+  # Killed by a player.
+  player: true
+  # Killed by a mob or another entity.
+  entity: true
+  # Fall, fire, lava, drowning, suffocation and similar.
+  environment: true
+  # Falling into the void.
+  void: true
+  # Everything else (for example /kill).
+  other: true
+
 # What to do while the ban list cannot be read (database down since startup):
 # true refuses every login with a "try again later" message, false lets everyone in.
 # Bans already loaded are always enforced, and a ban that cannot be saved is kept in memory

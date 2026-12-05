@@ -1,5 +1,6 @@
 package sh.pcx.hardcoreban.bukkit;
 
+import java.util.UUID;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -7,35 +8,45 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 
 /** Classifies how a player died, from the last damage they took. */
-final class DeathCauses {
+public final class DeathCauses {
 
-    static final String PLAYER = "PLAYER";
-    static final String MOB = "MOB";
-    static final String ENVIRONMENT = "ENVIRONMENT";
-    static final String VOID = "VOID";
-    static final String OTHER = "OTHER";
+    public static final String PLAYER = "PLAYER";
+    public static final String MOB = "MOB";
+    public static final String ENVIRONMENT = "ENVIRONMENT";
+    public static final String VOID = "VOID";
+    public static final String OTHER = "OTHER";
 
-    /** @param killer the killing player, null if none */
-    record Death(String cause, String category, String killerName, Player killer) {
+    /**
+     * @param cause      the damage cause name
+     * @param category   PLAYER, MOB, ENVIRONMENT, VOID or OTHER
+     * @param killerName killer name for player and mob deaths, may be null
+     * @param killer     the killing player, null if none
+     */
+    public record Death(String cause, String category, String killerName, UUID killer) {
+    }
+
+    /** The player who dealt the damage, following projectiles to their shooter; else null. */
+    public static Entity attacker(Entity damager) {
+        if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter) {
+            return shooter;
+        }
+        return damager;
     }
 
     private DeathCauses() {
     }
 
-    static Death of(Player player) {
+    public static Death of(Player player) {
         EntityDamageEvent last = player.getLastDamageCause();
         Player killer = player.getKiller();
         String cause = last == null ? "UNKNOWN" : last.getCause().name();
         if (killer != null) {
-            return new Death(cause, PLAYER, killer.getName(), killer);
+            return new Death(cause, PLAYER, killer.getName(), killer.getUniqueId());
         }
         if (last instanceof EntityDamageByEntityEvent byEntity) {
-            Entity damager = byEntity.getDamager();
-            if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter) {
-                damager = shooter;
-            }
+            Entity damager = attacker(byEntity.getDamager());
             if (damager instanceof Player playerKiller) {
-                return new Death(cause, PLAYER, playerKiller.getName(), playerKiller);
+                return new Death(cause, PLAYER, playerKiller.getName(), playerKiller.getUniqueId());
             }
             return new Death(cause, MOB, damager.getType().name(), null);
         }

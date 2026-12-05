@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.logging.Level;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import sh.pcx.hardcoreban.bukkit.command.HardcoreBanCommand;
 import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
@@ -17,6 +20,7 @@ import sh.pcx.hardcoreban.bukkit.platform.Platform;
 import sh.pcx.hardcoreban.bukkit.platform.Scheduler;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
+import sh.pcx.hardcoreban.common.config.RankSettings;
 import sh.pcx.hardcoreban.common.config.StorageSettings;
 import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.service.PendingJournal;
@@ -93,6 +97,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
         service.start();
         storageThread.startMaintenance(service, 1000);
 
+        registerRankPermissions();
         getServer().getPluginManager().registerEvents(new PlayerListener(this, enforcement), this);
         HardcoreBanCommand command = new HardcoreBanCommand(this);
         PluginCommand pluginCommand = Objects.requireNonNull(getCommand("hardcoreban"), "plugin.yml command");
@@ -141,9 +146,24 @@ public class HardcoreBanPlugin extends JavaPlugin {
         settings = loaded.settings();
         messages = loaded.messages();
         service.setFailClosed(settings.failClosed());
+        registerRankPermissions();
         loaded.notices().forEach(getLogger()::info);
         loaded.problems().forEach(problem -> getLogger().warning("config.yml: " + problem));
         return new ReloadResult(loaded.problems(), storageChanged, null);
+    }
+
+    /**
+     * Declares {@code hardcoreban.rank.<name>} for every configured rank with default false.
+     * An undeclared permission defaults to operators, which would hand every rank to every op.
+     */
+    private void registerRankPermissions() {
+        PluginManager manager = getServer().getPluginManager();
+        for (RankSettings rank : settings.ranks()) {
+            if (manager.getPermission(rank.permission()) == null) {
+                manager.addPermission(new Permission(rank.permission(),
+                        "HardcoreBan rank " + rank.name() + " (config.yml ranks)", PermissionDefault.FALSE));
+            }
+        }
     }
 
     private String bundled(String name) throws IOException {

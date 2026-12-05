@@ -18,6 +18,15 @@ join-banned: "<red>You are still banned from hardcore mode for <time>."
 # Sent when a player returns after their ban. <gamemode>: the game mode they got back.
 gamemode-reset: "<green>Your hardcore ban has expired. Your gamemode has been set to <gamemode>."
 
+# A death cost a life and lives remain. <lives>: lives left, <max>: maximum lives.
+life-lost: "<yellow>You lost a life! <white><lives></white> of <max> lives left."
+# As life-lost, when only one life is left.
+last-life: "<red>You lost a life! This is your <bold>last</bold> life: the next death bans you."
+# A death in the grace period. <time>: grace time left.
+grace-death: "<green>This death did not count: you are still new here (<time> of grace left)."
+# Sent to a killer who gained a life. <player>: the victim, <lives>, <max>.
+killer-reward: "<green>You gained a life for killing <player>! <white><lives></white> of <max> lives."
+
 # Kick screen for a ban issued with /hardcoreban ban. <time>, <reason>, <by>.
 admin-ban-kick: "<red>You have been banned from hardcore mode for <time>.<newline><gray>Reason: <reason>"
 

@@ -3,15 +3,20 @@ package sh.pcx.hardcoreban.bukkit;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreBanEvent;
+import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreLifeLostEvent;
 import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreUnbanEvent;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
+import sh.pcx.hardcoreban.common.config.RankSettings;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanMode;
 import sh.pcx.hardcoreban.common.model.BanSource;
@@ -19,6 +24,7 @@ import sh.pcx.hardcoreban.common.model.DeathInfo;
 import sh.pcx.hardcoreban.common.model.DeathRecord;
 import sh.pcx.hardcoreban.common.model.LiftType;
 import sh.pcx.hardcoreban.common.model.PlayerStats;
+import sh.pcx.hardcoreban.common.rules.DeathRules;
 import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.time.DurationFormatter;
 
@@ -32,6 +38,8 @@ public final class Enforcement implements BanService.Listener {
     public static final String BYPASS_PERMISSION = "hardcoreban.bypass";
 
     private final HardcoreBanPlugin plugin;
+    /** Players who lost a life (not their last) and have not respawned yet. */
+    private final Set<UUID> respawnRestore = ConcurrentHashMap.newKeySet();
 
     Enforcement(HardcoreBanPlugin plugin) {
         this.plugin = plugin;
@@ -44,54 +52,128 @@ public final class Enforcement implements BanService.Listener {
     // ------------------------------------------------------------------ deaths
 
     /**
-     * Records a hardcore death ban and schedules the kick. Call from the PlayerDeathEvent
-     * (the player's own thread). The kick never happens inside the event: it runs on a later
-     * tick on the player's entity scheduler.
+     * Counts a death in a hardcore world: costs a life or bans, as the death rules decide, and
+     * schedules the kick. Call from the PlayerDeathEvent (the player's own thread). The kick
+     * never happens inside the event: it runs on a later tick on the player's entity scheduler.
      */
     public void onDeath(Player player) {
+        count(player, DeathCauses.of(player), false);
+    }
+
+    /** The highest-priority rank {@code player} holds, or null. Player's thread. */
+    public RankSettings rankOf(Player player) {
+        return DeathRules.rank(plugin.settings().ranks(), player::hasPermission);
+    }
+
+    /** Whether deaths of {@code player} where they are now can count at all. Player's thread. */
+    public boolean deathsCount(Player player) {
+        return plugin.settings().worlds().matches(player.getWorld().getName())
+                && !player.hasPermission(BYPASS_PERMISSION);
+    }
+
+    private void count(Player player, DeathCauses.Death death, boolean combatLog) {
         PaperSettings settings = plugin.settings();
         String world = player.getWorld().getName();
+        String what = combatLog ? " left while in combat in " : " died in ";
         if (!settings.worlds().matches(world)) {
-            plugin.log().debug(player.getName() + " died in " + world + ", which is not a hardcore world");
+            plugin.log().debug(player.getName() + what + world + ", which is not a hardcore world");
             return;
         }
         if (player.hasPermission(BYPASS_PERMISSION)) {
-            plugin.log().debug(player.getName() + " died in " + world + " but has " + BYPASS_PERMISSION);
+            plugin.log().debug(player.getName() + what + world + " but has " + BYPASS_PERMISSION);
             return;
         }
 
         BanService service = service();
+        UUID uuid = player.getUniqueId();
         long now = service.now();
-        DeathCauses.Death death = DeathCauses.of(player);
+        RankSettings rank = rankOf(player);
+        // Player data is only used and written once the cache holds the database's copy;
+        // writing a blank record while the database is unreachable would overwrite the real
+        // one. Until then a counted death bans at level 1, whatever lives the player has.
+        boolean known = service.isKnown();
+        PlayerStats before = known ? service.stats(uuid).orElseGet(() -> PlayerStats.empty(uuid, player.getName()))
+                : PlayerStats.empty(uuid, player.getName());
+        DeathRules.Outcome outcome = DeathRules.decide(settings, rank, before, death.category(), death.cause(), now);
+        if (!known && outcome.counted() && !outcome.banned()) {
+            outcome = new DeathRules.Outcome(DeathRules.Result.BANNED, before, -1,
+                    DeathRules.banDuration(settings, rank, 1), 0);
+        }
+
+        switch (outcome.result()) {
+            case CAUSE_IGNORED -> plugin.log().debug(player.getName() + what + world + " (" + death.category()
+                    + "), which death-causes does not count");
+            case GRACE -> {
+                long left = DeathRules.graceLeftMs(settings, before, now);
+                plugin.log().debug(player.getName() + what + world + " during their grace period");
+                if (!combatLog) {
+                    plugin.text().send(player, plugin.messages().get("grace-death"),
+                            Messages.placeholders("time", DurationFormatter.format(left)));
+                }
+            }
+            case LIFE_LOST -> lifeLost(player, death, combatLog, outcome, rank, now, world);
+            case BANNED -> deathBan(player, death, combatLog, outcome, now, world, known);
+        }
+    }
+
+    private void lifeLost(Player player, DeathCauses.Death death, boolean combatLog, DeathRules.Outcome outcome,
+                          RankSettings rank, long now, String world) {
+        BanService service = service();
+        PlayerStats before = service.stats(player.getUniqueId()).orElse(null);
+        service.updateStats(player.getUniqueId(), player.getName(), current -> outcome.stats());
+        Bukkit.getPluginManager().callEvent(
+                new PlayerHardcoreLifeLostEvent(player, outcome.livesLeft(), false, combatLog));
+        plugin.log().info(player.getName() + (combatLog ? " left while in combat in " : " died in ") + world
+                + " (" + death.cause() + ") and has " + outcome.livesLeft() + " lives left");
+        recordDeath(player, death, combatLog, outcome, before, now);
+        if (combatLog) {
+            return;
+        }
+        int max = DeathRules.maxLives(plugin.settings().lives(), rank);
+        plugin.text().send(player, plugin.messages().get(outcome.livesLeft() == 1 ? "last-life" : "life-lost"),
+                Messages.placeholders("lives", String.valueOf(outcome.livesLeft()), "max", String.valueOf(max)));
+        // On a server in vanilla hardcore mode the respawn puts the player into spectator; a
+        // life that remains means they keep playing.
+        respawnRestore.add(player.getUniqueId());
+    }
+
+    private void deathBan(Player player, DeathCauses.Death death, boolean combatLog, DeathRules.Outcome outcome,
+                          long now, String world, boolean known) {
+        PaperSettings settings = plugin.settings();
+        BanService service = service();
         Location location = player.getLocation();
         DeathInfo info = new DeathInfo(death.cause(), world, location.getX(), location.getY(), location.getZ());
-        Ban proposed = new Ban(player.getUniqueId(), player.getName(), now, settings.banDuration().expiryFrom(now),
-                BanSource.DEATH, BanMode.BAN, 0, null, "death", info);
+        Ban proposed = new Ban(player.getUniqueId(), player.getName(), now, outcome.duration().expiryFrom(now),
+                combatLog ? BanSource.COMBAT_LOG : BanSource.DEATH, BanMode.BAN, outcome.banLevel(), null,
+                combatLog ? "combat log" : "death", info);
 
+        if (outcome.livesLeft() == 0) {
+            Bukkit.getPluginManager().callEvent(new PlayerHardcoreLifeLostEvent(player, 0, true, combatLog));
+        }
         Optional<Ban> issued = issue(player, proposed);
         if (issued.isEmpty()) {
             plugin.log().debug("The hardcore ban of " + player.getName() + " was cancelled by another plugin");
             return;
         }
         Ban ban = issued.get();
-        plugin.log().info(player.getName() + " died in " + world + " (" + death.cause() + ") and is banned for "
-                + DurationFormatter.format(ban.durationMillis()));
+        plugin.log().info(player.getName() + (combatLog ? " left while in combat in " : " died in ") + world
+                + " (" + death.cause() + ") and is banned for " + DurationFormatter.format(ban.durationMillis())
+                + (ban.banLevel() > 0 ? " (ban level " + ban.banLevel() + ")" : ""));
 
-        // Player data is only written once the cache holds the database's copy; writing a
-        // blank record while the database is unreachable would overwrite the real one.
-        if (service.isKnown()) {
+        if (known) {
             PlayerStats before = service.stats(player.getUniqueId()).orElse(null);
-            long survived = before == null ? 0 : before.currentSurvivalMs(now);
             // Whether this plugin or the server's own hardcore mode puts the player into
             // spectator, the plugin owns that state now and restores it when the ban ends.
+            // A combat logger left in their own game mode and has nothing to restore.
             service.updateStats(player.getUniqueId(), player.getName(),
-                    stats -> stats.withDeath(now, death.cause()).withBanCounted().withPluginSpectator(true));
-            service.recordDeath(new DeathRecord(player.getUniqueId(), player.getName(), now, info,
-                    death.category(), death.killerName(), death.killer() == null ? null : death.killer().getUniqueId(),
-                    false, -1, true, false, survived));
+                    current -> outcome.stats().withPluginSpectator(!combatLog || current.pluginSpectator()));
+            recordDeath(player, death, combatLog, outcome, before, now);
         } else {
             plugin.log().warn("The ban of " + player.getName() + " is enforced, but their player record could not "
                     + "be updated because the ban database has not been read yet");
+        }
+        if (combatLog) {
+            return;
         }
 
         plugin.text().send(player, plugin.messages().get("death-ban"),
@@ -106,6 +188,91 @@ public final class Enforcement implements BanService.Listener {
         // connected, and the player must be kicked either way.
         Runnable kick = () -> kickAfterDeath(player);
         plugin.scheduler().runForEntityLater(player, kick, kick, delay);
+    }
+
+    /**
+     * Appends the death to the deaths table and, when the killer may gain a life for it, asks
+     * the database for the same-victim cooldown first; the row records whether they did.
+     */
+    private void recordDeath(Player player, DeathCauses.Death death, boolean combatLog, DeathRules.Outcome outcome,
+                             PlayerStats before, long now) {
+        BanService service = service();
+        Location location = player.getLocation();
+        DeathInfo info = new DeathInfo(death.cause(), player.getWorld().getName(), location.getX(), location.getY(),
+                location.getZ());
+        long survived = before == null ? 0 : before.currentSurvivalMs(now);
+        UUID killer = death.killer();
+        PaperSettings settings = plugin.settings();
+        Function<Boolean, DeathRecord> record = rewarded -> new DeathRecord(player.getUniqueId(),
+                player.getName(), now, info, death.category(), death.killerName(), killer, rewarded,
+                outcome.livesLeft(), outcome.banned(), combatLog, survived);
+
+        boolean mayReward = settings.lives().enabled() && settings.killerReward().enabled() && killer != null
+                && !killer.equals(player.getUniqueId());
+        if (!mayReward) {
+            service.recordDeath(record.apply(false));
+            return;
+        }
+        // The killer's rank is read now, on this thread; the reward is applied once the
+        // cooldown is known.
+        Player killerPlayer = Bukkit.getPlayer(killer);
+        RankSettings killerRank = killerPlayer == null ? null : rankOf(killerPlayer);
+        service.lastKillerReward(killer, player.getUniqueId()).whenComplete((last, error) -> {
+            boolean rewarded = false;
+            long cooldown = settings.killerReward().cooldownMs();
+            if (error != null) {
+                plugin.log().warn("Could not check the killer reward of " + death.killerName() + ": "
+                        + error.getMessage());
+            } else if ((cooldown <= 0 || last <= 0 || now - last >= cooldown) && service.isKnown()) {
+                PlayerStats[] after = new PlayerStats[1];
+                PlayerStats[] previous = new PlayerStats[1];
+                service.updateStats(killer, death.killerName(), current -> {
+                    previous[0] = current;
+                    after[0] = DeathRules.rewardKiller(settings, killerRank, current, now);
+                    return after[0];
+                });
+                rewarded = after[0] != previous[0];
+                if (rewarded) {
+                    notifyKiller(killer, player.getName(), after[0], killerRank);
+                }
+            } else {
+                plugin.log().debug(death.killerName() + " killed " + player.getName()
+                        + " again within the killer-reward cooldown");
+            }
+            service.recordDeath(record.apply(rewarded));
+        });
+    }
+
+    private void notifyKiller(UUID killer, String victim, PlayerStats stats, RankSettings rank) {
+        PaperSettings settings = plugin.settings();
+        String lives = String.valueOf(DeathRules.lives(settings, rank, stats));
+        String max = String.valueOf(DeathRules.maxLives(settings.lives(), rank));
+        plugin.log().info(stats.name() + " gained a life for killing " + victim + " (" + lives + " of " + max + ")");
+        plugin.scheduler().runGlobal(() -> {
+            Player player = Bukkit.getPlayer(killer);
+            if (player != null) {
+                plugin.scheduler().runForEntity(player, () -> plugin.text().send(player,
+                        plugin.messages().get("killer-reward"),
+                        Messages.placeholders("player", victim, "lives", lives, "max", max)), null);
+            }
+        });
+    }
+
+    /**
+     * PlayerRespawnEvent (the player's thread): a player who lost a life but not their last
+     * one gets their game mode back if the server's hardcore mode made them a spectator.
+     */
+    public void onRespawn(Player player) {
+        if (!respawnRestore.remove(player.getUniqueId())) {
+            return;
+        }
+        // The server switches a hardcore respawn to spectator after the respawn event.
+        plugin.scheduler().runForEntityLater(player, () -> {
+            if (player.isOnline() && player.getGameMode() == GameMode.SPECTATOR
+                    && service().activeBan(player.getUniqueId()).isEmpty()) {
+                player.setGameMode(GameMode.valueOf(plugin.settings().resetGameMode()));
+            }
+        }, null, 1);
     }
 
     /** Entity thread. The ban may have been lifted during the delay. */
@@ -175,7 +342,10 @@ public final class Enforcement implements BanService.Listener {
         BanService service = service();
         if (service.isKnown()) {
             long now = service.now();
-            service.updateStats(player.getUniqueId(), player.getName(), stats -> stats.withFirstJoin(now));
+            RankSettings rank = rankOf(player);
+            PaperSettings settings = plugin.settings();
+            service.updateStats(player.getUniqueId(), player.getName(),
+                    stats -> DeathRules.regenerate(settings, rank, stats.withFirstJoin(now), now));
         }
         BanService.Verdict verdict = service.check(player.getUniqueId());
         if (verdict.access() == BanService.Access.BANNED) {
