@@ -192,6 +192,44 @@ effects:
     # (needs lives.enabled).
     player-list: false
 
+# Discord webhook messages for bans. Sending happens in the background: a slow or failing
+# Discord never affects the game. Player names and reasons are escaped, and the messages
+# cannot ping anyone.
+webhooks:
+  enabled: false
+  # Server settings > Integrations > Webhooks > Copy Webhook URL.
+  url: ""
+  # Name and avatar the messages are posted with. Empty = the webhook's own.
+  username: "HardcoreBan"
+  avatar-url: ""
+  # One embed per event. Placeholders: {player}, {uuid}, {duration} (ban length),
+  # {time} (time left), {reason}, {by}, {source} (death, admin, ...), {level} (ban level),
+  # {cause} and {world} (death bans).
+  # Colours: "#RRGGBB".
+  ban:
+    enabled: true
+    title: "{player} was banned"
+    description: "**{player}** is banned for {duration} ({source}).\nReason: {reason}"
+    color: "#E74C3C"
+  # /hardcoreban unban.
+  unban:
+    enabled: true
+    title: "{player} was pardoned"
+    description: "**{by}** lifted the ban of **{player}**.\nReason: {reason}"
+    color: "#2ECC71"
+  revive:
+    enabled: true
+    title: "{player} was revived"
+    description: "**{by}** revived **{player}**."
+    color: "#F1C40F"
+  # A ban ran out. With several servers sharing one MySQL database, every server that has
+  # the player's ban loaded reports its end: switch this off on all but one of them.
+  expire:
+    enabled: true
+    title: "{player}'s ban has ended"
+    description: "The {duration} ban of **{player}** has ended."
+    color: "#3498DB"
+
 # What to do while the ban list cannot be read (database down since startup):
 # true refuses every login with a "try again later" message, false lets everyone in.
 # Bans already loaded are always enforced, and a ban that cannot be saved is kept in memory

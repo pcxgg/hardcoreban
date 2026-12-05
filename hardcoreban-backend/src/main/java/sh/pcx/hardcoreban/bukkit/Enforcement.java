@@ -20,6 +20,7 @@ import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreUnbanEvent;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
 import sh.pcx.hardcoreban.common.config.SpectatorSettings;
+import sh.pcx.hardcoreban.common.config.WebhookSettings;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanMode;
 import sh.pcx.hardcoreban.common.model.BanSource;
@@ -363,6 +364,7 @@ public final class Enforcement implements BanService.Listener {
             // Marks the player's next return to the game (see checkReturn).
             service.updateStats(ban.uuid(), ban.name(), stats -> stats.withReturnPending(true));
         }
+        webhook(WebhookSettings.Event.BAN, ban, ban.bannedBy(), ban.reason());
         return Optional.of(ban);
     }
 
@@ -420,6 +422,8 @@ public final class Enforcement implements BanService.Listener {
     private Optional<Ban> lift(UUID uuid, LiftType type, String by, String reason) {
         Optional<Ban> lifted = service().unban(uuid, type, by, reason);
         lifted.ifPresent(ban -> {
+            webhook(type == LiftType.REVIVED ? WebhookSettings.Event.REVIVE : WebhookSettings.Event.UNBAN,
+                    ban, by, reason);
             Bukkit.getPluginManager().callEvent(new PlayerHardcoreUnbanEvent(ban, type, by, reason, false));
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
@@ -619,6 +623,9 @@ public final class Enforcement implements BanService.Listener {
             plugin.log().debug("The hardcore ban of " + ban.name() + " ended (" + type + (remote ? ", remote" : "")
                     + ")");
             Bukkit.getPluginManager().callEvent(new PlayerHardcoreUnbanEvent(ban, type, null, null, remote));
+            if (type == LiftType.EXPIRED && !remote) {
+                webhook(WebhookSettings.Event.EXPIRE, ban, null, null);
+            }
             Player player = Bukkit.getPlayer(ban.uuid());
             if (player != null) {
                 plugin.scheduler().runForEntity(player, () -> afterBan(player), null);
@@ -670,6 +677,30 @@ public final class Enforcement implements BanService.Listener {
     /** The ban's source, marked when it is served as a spectator: "death, spectator". */
     public static String describe(Ban ban) {
         return sourceName(ban.source()) + (ban.mode() == BanMode.SPECTATOR ? ", spectator" : "");
+    }
+
+    /**
+     * Queues the Discord webhook for {@code event}, if it is configured. Any thread.
+     *
+     * @param by     who issued or lifted the ban, may be null
+     * @param reason the issue or lift reason, may be null
+     */
+    private void webhook(WebhookSettings.Event event, Ban ban, String by, String reason) {
+        if (!plugin.settings().webhooks().sends(event)) {
+            return;
+        }
+        DeathInfo death = ban.death();
+        plugin.webhook().send(plugin.settings().webhooks(), event, Messages.placeholders(
+                "player", ban.name(),
+                "uuid", ban.uuid().toString(),
+                "duration", DurationFormatter.format(ban.durationMillis()),
+                "time", DurationFormatter.format(ban.remainingMillis(service().now())),
+                "reason", reason == null || reason.isBlank() ? "-" : reason,
+                "by", by == null ? "-" : by,
+                "source", describe(ban),
+                "level", String.valueOf(ban.banLevel()),
+                "cause", death == null ? "-" : causeName(death.cause()),
+                "world", death == null ? "-" : death.world()));
     }
 
     /** "alive", "banned" or "spectator" (messages status-*), for stats and placeholders. */

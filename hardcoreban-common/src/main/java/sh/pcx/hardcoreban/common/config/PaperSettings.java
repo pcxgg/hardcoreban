@@ -28,6 +28,7 @@ import sh.pcx.hardcoreban.common.world.WorldMatcher;
  * @param revive         the player-usable revive item (off by default)
  * @param displays       action bar and boss bar (off by default)
  * @param effects        lightning and the lives prefix in the player list (off by default)
+ * @param webhooks       Discord webhook messages (off by default)
  */
 public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
                             int kickDelayTicks, String resetGameMode, boolean failClosed,
@@ -35,7 +36,8 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                             KillerRewardSettings killerReward, EscalationSettings escalation,
                             List<RankSettings> ranks, long gracePeriodMs, DeathCauseFilter deathCauses,
                             CombatLogSettings combatLog, SpectatorSettings spectatorMode,
-                            ReviveSettings revive, DisplaySettings displays, EffectsSettings effects) {
+                            ReviveSettings revive, DisplaySettings displays, EffectsSettings effects,
+                            WebhookSettings webhooks) {
 
     /** Current {@code config-version}. 1.1.x files have none. */
     public static final int CONFIG_VERSION = 2;
@@ -83,6 +85,7 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                 SpectatorSettings.read(reader),
                 ReviveSettings.read(reader),
                 DisplaySettings.read(reader),
-                EffectsSettings.read(reader));
+                EffectsSettings.read(reader),
+                WebhookSettings.read(reader));
     }
 }

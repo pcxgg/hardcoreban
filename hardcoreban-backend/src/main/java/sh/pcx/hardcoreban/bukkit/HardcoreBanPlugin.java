@@ -29,6 +29,7 @@ import sh.pcx.hardcoreban.common.service.PendingJournal;
 import sh.pcx.hardcoreban.common.service.PluginLog;
 import sh.pcx.hardcoreban.common.service.StorageThread;
 import sh.pcx.hardcoreban.common.storage.SqlBanStorage;
+import sh.pcx.hardcoreban.common.webhook.DiscordWebhook;
 
 /**
  * HardcoreBan for Spigot, Paper and Folia. Wires the platform layer, the settings and the
@@ -61,6 +62,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private ReviveItems reviveItems;
     private Displays displays;
     private final CombatTracker combat = new CombatTracker(System::currentTimeMillis);
+    private DiscordWebhook webhook;
 
     @Override
     public void onEnable() {
@@ -97,6 +99,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
                 new BanService.Options(false, storage.refreshIntervalMs(), storage.retryIntervalMs(), 0),
                 settings.failClosed(),
                 new PendingJournal(dataFolder().resolve("pending-writes.bin")));
+        webhook = new DiscordWebhook(log);
         enforcement = new Enforcement(this);
         service.setListener(enforcement);
         service.start();
@@ -145,6 +148,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
         }
         if (service != null) {
             service.close();
+        }
+        if (webhook != null) {
+            // Gives messages already queued (a ban just before a restart) a moment to go out.
+            webhook.close(2000);
+            webhook = null;
         }
         if (platform != null) {
             platform.close();
@@ -226,6 +234,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /** The revive item and its recipe. */
     public ReviveItems reviveItems() {
         return reviveItems;
+    }
+
+    /** Discord webhook messages. */
+    public DiscordWebhook webhook() {
+        return webhook;
     }
 
     public PaperSettings settings() {
