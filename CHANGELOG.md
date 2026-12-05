@@ -5,6 +5,105 @@ All notable changes to HardcoreBan will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - Unreleased
+
+A rewrite. One backend jar for Spigot, Paper and Folia, a Velocity jar for the proxy, SQLite by
+default, and a set of optional features that are all off by default.
+
+### Breaking changes
+- The backend plugin is renamed from `HardcoreBan-Paper` to `HardcoreBan`. Remove the 1.1.x jar.
+  The data folder moves from `plugins/HardcoreBan-Paper` to `plugins/HardcoreBan`; the old
+  `config.yml` is copied over on first start and the old folder is left in place.
+- Storage defaults to SQLite (`plugins/HardcoreBan/bans.db`). An upgraded 1.1.x config is set to
+  `storage.type: mysql` with the old database settings, so existing installs keep their database.
+- New schema (`schema_version`, `active_bans`, `ban_history`, `players`, `deaths`, with a
+  configurable table prefix, default `hardcoreban_`). The 1.1.x `hardcoreban_bans` table is
+  imported on first start and renamed to `hardcoreban_bans_v1_backup`.
+- Deaths in the Nether and End of a hardcore world are banned (`worlds.include-dimensions`,
+  default `true`).
+- `hardcoreban.bypass` defaults to false and is no longer given to operators.
+- Removed commands `clearall`, `debug`, `sql` and `directban`, and the permissions
+  `hardcoreban.sql`, `.clearall`, `.debug` and `.reset`. `reset` remains as an alias of `unban`.
+- The plugin-messaging channel between backend and proxy is gone; both read the shared database.
+- Velocity: `hardcore-server` became the list `hardcore-servers`; `/vhardcoreban refresh` became
+  `reload` (plus `status`).
+
+### Migration
+- A 1.1.x `config.yml` is rewritten in the 2.0 layout; the original is kept as
+  `config.1.1.x-backup.yml`, and the console lists every value moved. The 1.1.x `messages:`
+  section is moved into `messages.yml`. The Velocity config is upgraded the same way.
+- `{time}`-style placeholders in messages still work; the new form is the MiniMessage tag `<time>`.
+
+### Fixed
+- Bans longer than about 24.8 days did nothing (integer overflow). Durations are now parsed from
+  `30m`, `12h`, `7d`, `1d12h`, `2w` or `permanent`.
+- Deaths in the hardcore world's Nether and End were not banned.
+- A database error let banned players in, and a failed write lost the ban. Bans are kept in memory
+  and in `pending-writes.bin` and retried until saved; `fail-closed` decides what happens while
+  the ban list was never read.
+- Database queries ran on the main thread, tab completion included. All database work now runs on
+  one storage thread against an in-memory ban cache.
+- Banned players were kicked after joining; they are now refused at login.
+- Staff in spectator mode were forced into survival on join. Only players HardcoreBan put into
+  spectator are switched back.
+- Online players were never restored when their ban ran out.
+- The runtime dependency loader downloaded libraries on every platform and failed offline.
+  HikariCP is shaded and relocated; the JDBC drivers are the server's own (shaded into the
+  Velocity jar).
+- Velocity checked the original server instead of the target server of a connection, and used
+  `Title.Times.of`, which Adventure 5 removed.
+- A bad `log-level` broke logging; the config is validated once at load and bad values fall back to
+  defaults with a console message.
+- MySQL: `useSSL=false` was hard-coded. There are `ssl` and JDBC `properties` options and a small
+  pool.
+- The death kick ran inside the death event; it now runs on a later tick on the player's scheduler.
+
+### Added
+- Folia support (`folia-supported: true`) through a scheduler layer; Paper and Folia use native
+  Adventure, Spigot a shaded and relocated adventure-platform-bukkit.
+- Commands `ban`, `unban`/`pardon`, `check`, `list`, `history`, `reload` and `info`, with tab
+  completion from the cache, and a `messages.yml`.
+- Ban history with cause, world, coordinates, length, and who lifted a ban and why.
+- Bukkit events: `PlayerHardcoreBanEvent` (cancellable), `PlayerHardcoreUnbanEvent`,
+  `PlayerHardcoreReviveEvent`, `PlayerHardcoreLifeLostEvent`.
+- With MySQL, ban times use the database server's clock, so backend and proxy hosts need not agree.
+- Optional features, each off by default:
+  - lives, with lives after a ban, regeneration and a killer reward (`lives`)
+  - escalating ban lengths with decay (`escalation`)
+  - spectator mode instead of a ban (`spectator-mode`)
+  - `/hcb revive` and a revive item, default `NETHER_STAR` (`revive`)
+  - PlaceholderAPI placeholders (`%hardcoreban_...%`)
+  - Discord webhooks on ban, unban, revive and expiry (`webhooks`)
+  - `/hcb stats` and `/hcb top` lists
+  - ban menu `/hcb gui` (`admin-gui`)
+  - Velocity lobby redirect (`redirect-server`)
+  - Floodgate-aware names
+  - a grace period for new players, and filters for which deaths count (`grace-period`, `death-causes`)
+  - combat logging counted as a death (`combat-log`)
+  - action-bar lives counter and countdown boss bars, with `/hcb display` (`displays`)
+  - rank-based ban lengths and lives (`ranks`)
+  - console command hooks (`command-hooks`)
+  - cosmetic lightning and a lives prefix in the player list (`effects`)
+  - German, Spanish, French, Italian and Polish messages (`language`), drafted by machine
+- New permissions: `hardcoreban.ban`, `.unban`, `.history`, `.lives`, `.revive`, `.revive.item`,
+  `.reviveitem`, `.gui`, `.stats`, `.stats.others`, `.top`, `.display`, `.reload`, `.info`,
+  `.rank.<name>`.
+
+### Changed
+- Built with Gradle instead of Maven. Java 21 bytecode; building needs JDK 25.
+- Velocity plugin package renamed to `sh.pcx.hardcoreban.velocity`; its version comes from the
+  build.
+- Project links moved to github.com/pcxgg/HardcoreBan.
+
+### Tested
+- On real servers with plugwright (SQLite, default config): Paper 26.3, Folia 26.3 and Spigot 26.3
+  each pass the same seven cases: death, spectator, kick, refusal at login, admin unban and
+  return; expiry; admin ban and kick; a Nether death; bypass; operators not exempt; staff
+  spectators left alone.
+- Unit and MockBukkit tests only: all optional features, the Velocity plugin (not run on a real
+  proxy), and MySQL (storage tests against a local MariaDB 10.11; no server or proxy was run on
+  MySQL). No 1.21.x or 26.1/26.2 server was run.
+
 ## [1.1.1] - 2026-01-30
 
 ### Added
