@@ -108,7 +108,8 @@ public final class HardcoreBanVelocity {
         }
 
         proxy.getEventManager().register(this,
-                new ServerConnectListener(new ConnectGate(this::settings, this::service), this::settings, log));
+                new ServerConnectListener(new ConnectGate(this::settings, this::service), this::settings, log,
+                        proxy::getServer));
         CommandMeta meta = proxy.getCommandManager().metaBuilder("vhardcoreban")
                 .aliases("vhcb")
                 .plugin(this)

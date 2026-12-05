@@ -71,7 +71,7 @@ class ConnectGateTest {
     private ProxySettings settings(boolean failClosed) {
         return new ProxySettings(Set.of("hardcore", "hardcore2"), failClosed, STALE_AFTER, false,
                 ProxySettings.DEFAULT_TITLE, ProxySettings.DEFAULT_SUBTITLE, ProxySettings.DEFAULT_CHAT,
-                ProxySettings.DEFAULT_UNAVAILABLE, storage());
+                ProxySettings.DEFAULT_UNAVAILABLE, storage(), "", ProxySettings.DEFAULT_REDIRECTED);
     }
 
     /** The backend: writes bans. The executor runs maintenance inline. */

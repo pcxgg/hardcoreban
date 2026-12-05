@@ -1,5 +1,6 @@
 package sh.pcx.hardcoreban.velocity;
 
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import sh.pcx.hardcoreban.common.config.ProxySettings;
@@ -39,6 +40,18 @@ public final class ConnectGate {
     public ConnectGate(Supplier<ProxySettings> settings, Supplier<BanService> service) {
         this.settings = settings;
         this.service = service;
+    }
+
+    /**
+     * Where a player who may not connect is sent instead (redirect-server), if anywhere. Only
+     * for a refused connection; spectator-mode bans are always let through.
+     */
+    public Optional<String> redirectTarget(Decision decision) {
+        ProxySettings current = settings.get();
+        if (decision.outcome() == Outcome.ALLOW || current == null || current.redirectServer().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(current.redirectServer());
     }
 
     /**

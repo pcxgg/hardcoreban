@@ -15,6 +15,12 @@ config-version: 2
 hardcore-servers:
   - "hardcore"
 
+# Send players who may not join a hardcore server to this server (a lobby, by its name in
+# velocity.toml) instead of refusing the connection. They get the redirected message with the
+# time left. Also used while the ban list cannot be read (fail-closed). Empty = refuse.
+# Must not be one of the hardcore-servers.
+redirect-server: ""
+
 # What to do while the ban list cannot be read (database down, or not read for longer than
 # stale-after): true refuses connections to the hardcore servers, false lets players through.
 fail-closed: true
@@ -31,6 +37,8 @@ messages:
   subtitle-banned: "<yellow>Ban expires in <time>"
   chat-banned: "<red>You cannot connect to the hardcore server for <time>."
   unavailable: "<red>The hardcore ban list is unavailable right now. Please try again shortly."
+  # Sent with redirect-server. <time>: time left, <server>: where the player was sent.
+  redirected: "<red>You are banned from hardcore mode for <time>, so you were sent to <server>."
 
 storage:
   # mysql: the MySQL or MariaDB database your HardcoreBan backend servers use.

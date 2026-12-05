@@ -15,10 +15,13 @@ import sh.pcx.hardcoreban.common.time.DurationParser;
  * @param failClosed      deny connections to those servers while the ban list is unknown
  * @param staleAfterMs    how old the last successful database read may be before the ban
  *                        list counts as unknown
+ * @param redirectServer  server to send players to instead of refusing them, empty for none
+ * @param redirected      chat message for a banned player who was sent there instead
  */
 public record ProxySettings(Set<String> hardcoreServers, boolean failClosed, long staleAfterMs,
                             boolean debug, String titleBanned, String subtitleBanned,
-                            String chatBanned, String unavailable, StorageSettings storage) {
+                            String chatBanned, String unavailable, StorageSettings storage,
+                            String redirectServer, String redirected) {
 
     public static final int CONFIG_VERSION = 2;
 
@@ -27,6 +30,8 @@ public record ProxySettings(Set<String> hardcoreServers, boolean failClosed, lon
     public static final String DEFAULT_CHAT = "<red>You cannot connect to the hardcore server for {time}.";
     public static final String DEFAULT_UNAVAILABLE =
             "<red>The hardcore ban list is unavailable right now. Please try again shortly.";
+    public static final String DEFAULT_REDIRECTED =
+            "<red>You are banned from hardcore mode for <time>, so you were sent to <server>.";
 
     public static ProxySettings read(ConfigReader reader) {
         List<String> names = reader.stringList("hardcore-servers", List.of());
@@ -67,6 +72,13 @@ public record ProxySettings(Set<String> hardcoreServers, boolean failClosed, lon
             staleMs = storage.refreshIntervalMs() * 2;
         }
 
+        String redirect = reader.string("redirect-server", "").trim();
+        if (!redirect.isEmpty() && servers.contains(redirect.toLowerCase(Locale.ROOT))) {
+            reader.problem("redirect-server: '" + redirect + "' is one of the hardcore-servers; banned players "
+                    + "are refused instead");
+            redirect = "";
+        }
+
         return new ProxySettings(
                 Set.copyOf(servers),
                 reader.bool("fail-closed", true),
@@ -76,7 +88,9 @@ public record ProxySettings(Set<String> hardcoreServers, boolean failClosed, lon
                 reader.string("messages.subtitle-banned", DEFAULT_SUBTITLE),
                 reader.string("messages.chat-banned", DEFAULT_CHAT),
                 reader.string("messages.unavailable", DEFAULT_UNAVAILABLE),
-                storage);
+                storage,
+                redirect,
+                reader.string("messages.redirected", DEFAULT_REDIRECTED));
     }
 
     private static StorageSettings withType(StorageSettings s, StorageType type) {
