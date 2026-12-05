@@ -1,6 +1,9 @@
 package sh.pcx.hardcoreban.bukkit.paper;
 
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -13,13 +16,81 @@ import sh.pcx.hardcoreban.bukkit.platform.TaskHandle;
 /**
  * {@link Scheduler} on Paper's region-aware schedulers. They exist on every Paper since 1.20
  * and are required on Folia, so Paper and Folia share this one implementation.
+ *
+ * <p>The global and async schedulers can cancel all of a plugin's tasks, but the region and
+ * entity schedulers cannot, so every task is tracked here until it has run, and
+ * {@link #cancelAll()} cancels the ones still outstanding. Each task also checks its own
+ * cancelled flag before running, so a cancelled task never runs even where the server's
+ * cancel is late or unavailable.
  */
 final class PaperScheduler implements Scheduler {
 
     private final Plugin plugin;
+    private final Set<Tracked> outstanding = ConcurrentHashMap.newKeySet();
 
     PaperScheduler(Plugin plugin) {
         this.plugin = plugin;
+    }
+
+    /** One scheduled task: the server's handle and this plugin's own cancelled flag. */
+    private final class Tracked implements TaskHandle {
+        private final boolean repeating;
+        private volatile ScheduledTask task;
+        private volatile boolean cancelled;
+
+        Tracked(boolean repeating) {
+            this.repeating = repeating;
+        }
+
+        /** Runs {@code body} unless cancelled; a one-shot task is then done. */
+        void run(Runnable body) {
+            if (cancelled) {
+                return;
+            }
+            if (!repeating) {
+                outstanding.remove(this);
+            }
+            body.run();
+        }
+
+        @Override
+        public void cancel() {
+            cancelled = true;
+            outstanding.remove(this);
+            ScheduledTask scheduled = task;
+            if (scheduled != null) {
+                try {
+                    scheduled.cancel();
+                } catch (RuntimeException e) {
+                    // Some implementations cannot cancel; the flag keeps the task from running.
+                }
+            }
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancelled;
+        }
+    }
+
+    private interface Submit {
+        ScheduledTask submit(Consumer<ScheduledTask> body);
+    }
+
+    /** Schedules through {@code submit} and tracks the task; NONE when that is not possible. */
+    private TaskHandle schedule(boolean repeating, Runnable task, Submit submit) {
+        if (!plugin.isEnabled()) {
+            return TaskHandle.NONE;
+        }
+        Tracked tracked = new Tracked(repeating);
+        outstanding.add(tracked);
+        try {
+            tracked.task = submit.submit(t -> tracked.run(task));
+        } catch (IllegalPluginAccessException e) {
+            outstanding.remove(tracked);
+            return TaskHandle.NONE;
+        }
+        return tracked;
     }
 
     @Override
@@ -29,51 +100,24 @@ final class PaperScheduler implements Scheduler {
 
     @Override
     public TaskHandle runGlobalLater(Runnable task, long delayTicks) {
-        if (!plugin.isEnabled()) {
-            return TaskHandle.NONE;
-        }
-        try {
-            return wrap(Bukkit.getGlobalRegionScheduler().runDelayed(plugin, t -> task.run(), Math.max(1, delayTicks)));
-        } catch (IllegalPluginAccessException e) {
-            return TaskHandle.NONE;
-        }
+        return schedule(false, task,
+                body -> Bukkit.getGlobalRegionScheduler().runDelayed(plugin, body, Math.max(1, delayTicks)));
     }
 
     @Override
     public TaskHandle runGlobalTimer(Runnable task, long delayTicks, long periodTicks) {
-        if (!plugin.isEnabled()) {
-            return TaskHandle.NONE;
-        }
-        try {
-            return wrap(Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, t -> task.run(),
-                    Math.max(1, delayTicks), Math.max(1, periodTicks)));
-        } catch (IllegalPluginAccessException e) {
-            return TaskHandle.NONE;
-        }
+        return schedule(true, task, body -> Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, body,
+                Math.max(1, delayTicks), Math.max(1, periodTicks)));
     }
 
     @Override
     public TaskHandle runAsync(Runnable task) {
-        if (!plugin.isEnabled()) {
-            return TaskHandle.NONE;
-        }
-        try {
-            return wrap(Bukkit.getAsyncScheduler().runNow(plugin, t -> task.run()));
-        } catch (IllegalPluginAccessException e) {
-            return TaskHandle.NONE;
-        }
+        return schedule(false, task, body -> Bukkit.getAsyncScheduler().runNow(plugin, body));
     }
 
     @Override
     public TaskHandle runAtLocation(Location location, Runnable task) {
-        if (!plugin.isEnabled()) {
-            return TaskHandle.NONE;
-        }
-        try {
-            return wrap(Bukkit.getRegionScheduler().runDelayed(plugin, location, t -> task.run(), 1));
-        } catch (IllegalPluginAccessException e) {
-            return TaskHandle.NONE;
-        }
+        return schedule(false, task, body -> Bukkit.getRegionScheduler().runDelayed(plugin, location, body, 1));
     }
 
     @Override
@@ -83,12 +127,15 @@ final class PaperScheduler implements Scheduler {
 
     @Override
     public TaskHandle runForEntityLater(Entity entity, Runnable task, Runnable retired, long delayTicks) {
-        ScheduledTask scheduled = null;
+        Tracked tracked = null;
         if (plugin.isEnabled()) {
+            Tracked created = new Tracked(false);
+            outstanding.add(created);
+            Runnable onRetired = retired == null ? null : () -> created.run(retired);
             try {
                 // A player who left counts as retired even where the entity is not removed yet,
                 // the same rule as on Spigot.
-                scheduled = entity.getScheduler().runDelayed(plugin, t -> {
+                created.task = entity.getScheduler().runDelayed(plugin, t -> created.run(() -> {
                     if (entity instanceof Player player && !player.isOnline()) {
                         if (retired != null) {
                             retired.run();
@@ -96,12 +143,17 @@ final class PaperScheduler implements Scheduler {
                     } else {
                         task.run();
                     }
-                }, retired, Math.max(1, delayTicks));
+                }), onRetired, Math.max(1, delayTicks));
             } catch (IllegalPluginAccessException e) {
-                scheduled = null;
+                created.task = null;
+            }
+            if (created.task != null) {
+                tracked = created;
+            } else {
+                outstanding.remove(created);
             }
         }
-        if (scheduled == null) {
+        if (tracked == null) {
             // The entity is already removed (or the plugin is disabled): Paper does not call
             // the retired callback in that case.
             if (retired != null) {
@@ -109,26 +161,20 @@ final class PaperScheduler implements Scheduler {
             }
             return TaskHandle.NONE;
         }
-        return wrap(scheduled);
+        return tracked;
     }
 
     @Override
     public void cancelAll() {
+        for (Tracked tracked : outstanding.toArray(new Tracked[0])) {
+            tracked.cancel();
+        }
         Bukkit.getGlobalRegionScheduler().cancelTasks(plugin);
         Bukkit.getAsyncScheduler().cancelTasks(plugin);
     }
 
-    private static TaskHandle wrap(ScheduledTask task) {
-        return new TaskHandle() {
-            @Override
-            public void cancel() {
-                task.cancel();
-            }
-
-            @Override
-            public boolean isCancelled() {
-                return task.isCancelled();
-            }
-        };
+    /** Tasks scheduled and not yet run or cancelled; for tests. */
+    int outstanding() {
+        return outstanding.size();
     }
 }

@@ -95,9 +95,14 @@ public abstract class SchedulerContractTest {
 
     @Test
     public void cancelAllStopsEverything() {
+        PlayerMock player = server.addPlayer();
         scheduler.runGlobalLater(() -> ran.add("global"), 2);
         scheduler.runGlobalTimer(() -> ran.add("timer"), 2, 2);
+        scheduler.runForEntityLater(player, () -> ran.add("entity"), () -> ran.add("retired"), 2);
+        scheduler.runAtLocation(player.getLocation(), () -> ran.add("region"));
         scheduler.cancelAll();
+        server.getScheduler().performTicks(5);
+        player.disconnect();
         server.getScheduler().performTicks(5);
         assertEquals(List.of(), ran);
     }
