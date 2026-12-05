@@ -53,7 +53,10 @@ default, and a set of optional features that are all off by default.
 - Velocity checked the original server instead of the target server of a connection, and used
   `Title.Times.of`, which Adventure 5 removed.
 - A bad `log-level` broke logging; the config is validated once at load and bad values fall back to
-  defaults with a console message.
+  defaults with a console message. A `config.yml` that is not valid YAML no longer switches the
+  plugin off: it runs on `config.last-good.yml` (the last config that loaded), or without one on
+  the defaults with `fail-closed` on and no database, and says so in the console. The same holds
+  for the Velocity plugin.
 - MySQL: `useSSL=false` was hard-coded. There are `ssl` and JDBC `properties` options and a small
   pool.
 - The death kick ran inside the death event; it now runs on a later tick on the player's scheduler.
