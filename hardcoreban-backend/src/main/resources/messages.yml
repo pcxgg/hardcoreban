@@ -175,6 +175,8 @@ info-header: "<gold>HardcoreBan <version> <gray>on <platform>"
 info-storage: "<yellow>Storage: <white><storage></white> <gray>(<state>)"
 # <bans>, <pending>, <players>
 info-bans: "<yellow>Active bans: <white><bans></white>, known players: <white><players></white>, unsaved changes: <white><pending>"
+# Floodgate was found. <prefix>: the prefix of Bedrock names
+info-bedrock: "<yellow>Bedrock players (Floodgate): names start with <white>'<prefix>'</white>, which may be left out in commands"
 # <offset>: difference between this server's clock and the database's
 info-clock: "<yellow>Database clock offset: <white><offset></white>"
 # <error>

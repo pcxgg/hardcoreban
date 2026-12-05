@@ -23,6 +23,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import sh.pcx.hardcoreban.bukkit.Enforcement;
 import sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin;
+import sh.pcx.hardcoreban.bukkit.bedrock.Bedrock;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.platform.AsyncCompleter;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
@@ -699,6 +700,10 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         send(sender, "info-storage", "storage", plugin.settings().storage().describe(), "state", state);
         send(sender, "info-bans", "bans", String.valueOf(status.activeBans()),
                 "players", String.valueOf(status.knownPlayers()), "pending", String.valueOf(status.pendingWrites()));
+        Bedrock bedrock = plugin.bedrock();
+        if (bedrock.available()) {
+            send(sender, "info-bedrock", "prefix", bedrock.prefix());
+        }
         if (status.clockOffsetMs() != 0) {
             send(sender, "info-clock", "offset", status.clockOffsetMs() + " ms");
         }
@@ -714,7 +719,12 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
      * cached names right away, otherwise after an asynchronous database lookup.
      */
     private void lookup(CommandSender sender, String name, Consumer<KnownPlayer> then) {
+        Bedrock bedrock = plugin.bedrock();
         Player online = Bukkit.getPlayerExact(name);
+        if (online == null && bedrock.available()) {
+            // A Bedrock player typed without Floodgate's prefix.
+            online = Bukkit.getPlayerExact(bedrock.withPrefix(name));
+        }
         if (online != null) {
             then.accept(new KnownPlayer(online.getUniqueId(), online.getName()));
             return;
@@ -727,12 +737,44 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             then.accept(new KnownPlayer(uuid, known));
             return;
         }
-        whenDone(sender, plugin.service().findPlayer(name), result -> {
+        if (bedrock.available() && plugin.service().knownPlayer(name).isEmpty()) {
+            Optional<KnownPlayer> prefixed = plugin.service().knownPlayer(bedrock.withPrefix(name));
+            if (prefixed.isPresent()) {
+                then.accept(prefixed.get());
+                return;
+            }
+        }
+        whenDone(sender, findPlayer(name), result -> {
             if (result.isEmpty()) {
                 send(sender, "player-not-found", "player", name);
             } else {
                 then.accept(result.get());
             }
+        });
+    }
+
+    /**
+     * The database lookup of {@code name}; with Floodgate also as a Bedrock name, and a name
+     * typed with Floodgate's prefix that the database does not know is asked from Floodgate.
+     * Unprefixed unknown names are never sent to Floodgate, so a Java name cannot match an
+     * unrelated Xbox account.
+     */
+    private CompletableFuture<Optional<KnownPlayer>> findPlayer(String name) {
+        CompletableFuture<Optional<KnownPlayer>> found = plugin.service().findPlayer(name);
+        Bedrock bedrock = plugin.bedrock();
+        if (!bedrock.available() || bedrock.prefix().isEmpty()) {
+            return found;
+        }
+        String prefixed = bedrock.withPrefix(name);
+        return found.thenCompose(result -> {
+            if (result.isPresent()) {
+                return CompletableFuture.completedFuture(result);
+            }
+            if (!prefixed.equals(name)) {
+                return plugin.service().findPlayer(prefixed);
+            }
+            return bedrock.uuidFor(bedrock.withoutPrefix(name))
+                    .thenApply(uuid -> uuid.map(id -> new KnownPlayer(id, prefixed)));
         });
     }
 
@@ -828,7 +870,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
     }
 
     private List<String> names(String prefix, boolean online, boolean known, boolean banned) {
-        String lower = prefix.toLowerCase(Locale.ROOT);
+        Bedrock bedrock = plugin.bedrock();
         Set<String> out = new LinkedHashSet<>();
         if (online) {
             List<Player> players;
@@ -839,17 +881,20 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 players = List.of();
             }
             for (Player player : players) {
-                if (player.getName().toLowerCase(Locale.ROOT).startsWith(lower)) {
+                if (bedrock.matches(player.getName(), prefix)) {
                     out.add(player.getName());
                 }
             }
         }
         if (known) {
             out.addAll(plugin.service().namesStartingWith(prefix, MAX_COMPLETIONS));
+            if (bedrock.available() && !bedrock.prefix().isEmpty() && !prefix.startsWith(bedrock.prefix())) {
+                out.addAll(plugin.service().namesStartingWith(bedrock.withPrefix(prefix), MAX_COMPLETIONS));
+            }
         }
         if (banned) {
             for (Ban ban : plugin.service().activeBans()) {
-                if (ban.name().toLowerCase(Locale.ROOT).startsWith(lower)) {
+                if (bedrock.matches(ban.name(), prefix)) {
                     out.add(ban.name());
                 }
             }

@@ -3,6 +3,7 @@ version: '${version}'
 main: sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin
 api-version: '1.21'
 folia-supported: true
+softdepend: [floodgate]
 description: Temporarily bans players when they die in hardcore mode
 authors: [Reset64]
 website: https://github.com/pcxgg/HardcoreBan

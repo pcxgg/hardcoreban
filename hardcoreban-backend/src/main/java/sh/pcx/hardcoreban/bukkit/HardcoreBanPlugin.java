@@ -12,6 +12,7 @@ import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
+import sh.pcx.hardcoreban.bukkit.bedrock.Bedrock;
 import sh.pcx.hardcoreban.bukkit.command.HardcoreBanCommand;
 import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
@@ -63,6 +64,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private Displays displays;
     private final CombatTracker combat = new CombatTracker(System::currentTimeMillis);
     private DiscordWebhook webhook;
+    private volatile Bedrock bedrock = Bedrock.NONE;
 
     @Override
     public void onEnable() {
@@ -106,6 +108,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
         storageThread.startMaintenance(service, 1000);
 
         registerRankPermissions();
+        bedrock = Bedrock.detect(getServer().getPluginManager(), log);
         reviveItems = new ReviveItems(this);
         reviveItems.updateRecipe();
         getServer().getPluginManager().registerEvents(new PlayerListener(this, enforcement), this);
@@ -234,6 +237,16 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /** The revive item and its recipe. */
     public ReviveItems reviveItems() {
         return reviveItems;
+    }
+
+    /** Bedrock players through Floodgate; {@link Bedrock#NONE} without it. Any thread. */
+    public Bedrock bedrock() {
+        return bedrock;
+    }
+
+    /** Replaces the Floodgate integration; for tests and for plugins that bridge Bedrock otherwise. */
+    public void setBedrock(Bedrock bedrock) {
+        this.bedrock = bedrock == null ? Bedrock.NONE : bedrock;
     }
 
     /** Discord webhook messages. */
