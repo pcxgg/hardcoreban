@@ -315,6 +315,8 @@ abstract class StorageContractTest {
         assertTrue(storage.history(ALICE, 5).get(0).isOpen());
         assertEquals(4, storage.loadPlayers().size());
         assertTrue(storage.loadPlayers().stream().allMatch(p -> p.bans() == 1));
+        assertTrue(storage.loadPlayers().stream().allMatch(PlayerStats::pluginSpectator),
+                "1.1.x put banned players into spectator; 2.0 must restore them");
 
         assertFalse(Migrations.tableExists(rawConnection(), Migrations.LEGACY_TABLE));
         assertEquals(4, count(Migrations.LEGACY_BACKUP_TABLE, null));

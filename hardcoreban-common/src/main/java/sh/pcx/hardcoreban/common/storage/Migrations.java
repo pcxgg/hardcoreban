@@ -161,10 +161,15 @@ public final class Migrations {
                 statement.setLong(1, now);
                 activeRows = statement.executeUpdate();
             }
-            // Seed the per-player counters so top lists know about pre-2.0 bans.
+            // Seed the per-player counters so top lists know about pre-2.0 bans. 1.1.x put every
+            // banned player into spectator and reset any spectator in the hardcore world on join;
+            // 2.0 only resets players it put there itself, so mark these as such or they would
+            // stay in spectator after the upgrade. (The flag only resets a player who is still
+            // in spectator mode when they return.)
             try (Statement statement = connection.createStatement()) {
-                statement.executeUpdate("INSERT INTO " + players + " (uuid, player_name, bans, updated_at)"
-                        + " SELECT l.uuid, COALESCE(l.player_name, l.uuid), 1, COALESCE(l.banned_at, 0)"
+                statement.executeUpdate("INSERT INTO " + players
+                        + " (uuid, player_name, bans, plugin_spectator, updated_at)"
+                        + " SELECT l.uuid, COALESCE(l.player_name, l.uuid), 1, 1, COALESCE(l.banned_at, 0)"
                         + " FROM " + LEGACY_TABLE + " l"
                         + " WHERE NOT EXISTS (SELECT 1 FROM " + players + " p WHERE p.uuid = l.uuid)");
             }
