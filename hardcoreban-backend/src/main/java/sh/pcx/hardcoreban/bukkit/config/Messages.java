@@ -1,6 +1,8 @@
 package sh.pcx.hardcoreban.bukkit.config;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -22,10 +24,15 @@ public final class Messages {
         this.templates = Map.copyOf(templates);
     }
 
-    /** @param defaults the bundled messages.yml, used for keys {@code file} does not have */
-    public static Messages load(ConfigurationSection file, ConfigurationSection defaults) {
+    /**
+     * @param defaults the bundled files, weakest first (English, then the configured language),
+     *                 used for keys {@code file} does not have
+     */
+    public static Messages load(ConfigurationSection file, ConfigurationSection... defaults) {
         Map<String, String> out = new HashMap<>();
-        for (ConfigurationSection section : new ConfigurationSection[] {defaults, file}) {
+        List<ConfigurationSection> layers = new ArrayList<>(List.of(defaults));
+        layers.add(file);
+        for (ConfigurationSection section : layers) {
             for (String key : section.getKeys(false)) {
                 Object value = section.get(key);
                 if (value instanceof String text) {

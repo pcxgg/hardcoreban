@@ -7,6 +7,12 @@
 # The layout of this file. Do not change it.
 config-version: 2
 
+# Language of the messages: en, de, es, fr, it or pl. English uses messages.yml; the others
+# use messages_<language>.yml, which is created in this folder on first use. Messages missing
+# from a translation are shown in English. The translations other than English were drafted
+# by machine; corrections are welcome.
+language: "en"
+
 # How long a death in a hardcore world bans the player.
 # Examples: 30m, 12h, 7d, 1d12h, 2w, permanent. Units: s, m, h, d, w.
 ban-duration: "24h"

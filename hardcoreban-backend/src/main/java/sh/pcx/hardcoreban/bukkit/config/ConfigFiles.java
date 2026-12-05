@@ -95,9 +95,6 @@ public final class ConfigFiles {
             yaml = parse(config);
             source = new BukkitConfigSource(yaml);
         }
-        if (!Files.exists(messages)) {
-            Files.writeString(messages, messagesTemplate, StandardCharsets.UTF_8);
-        }
 
         ConfigReader reader = new ConfigReader(source);
         Object version = source.get("config-version");
@@ -107,14 +104,38 @@ public final class ConfigFiles {
         }
         PaperSettings settings = PaperSettings.read(reader);
 
-        YamlConfiguration bundledMessages = new YamlConfiguration();
-        try {
-            bundledMessages.loadFromString(messagesTemplate);
-        } catch (InvalidConfigurationException e) {
-            throw new IOException("The bundled messages.yml is broken: " + e.getMessage(), e);
+        // English is messages.yml; another language has its own file, messages_<language>.yml,
+        // so switching languages never mixes an edited English file into a translation.
+        String language = settings.language();
+        List<YamlConfiguration> bundled = new ArrayList<>();
+        bundled.add(parseBundled(MESSAGES, messagesTemplate));
+        String languageFile = messagesFile(language);
+        String languageTemplate = messagesTemplate;
+        if (!language.equals("en")) {
+            languageTemplate = resources.read(languageFile);
+            bundled.add(parseBundled(languageFile, languageTemplate));
         }
-        return new Loaded(settings, Messages.load(parse(messages), bundledMessages),
+        Path messagesPath = dataFolder.resolve(languageFile);
+        if (!Files.exists(messagesPath)) {
+            Files.writeString(messagesPath, languageTemplate, StandardCharsets.UTF_8);
+        }
+        return new Loaded(settings, Messages.load(parse(messagesPath), bundled.toArray(new YamlConfiguration[0])),
                 List.copyOf(reader.problems()), List.copyOf(notices));
+    }
+
+    /** {@code messages.yml} for English, {@code messages_<language>.yml} otherwise. */
+    public static String messagesFile(String language) {
+        return language.equals("en") ? MESSAGES : "messages_" + language + ".yml";
+    }
+
+    private static YamlConfiguration parseBundled(String name, String text) throws IOException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.loadFromString(text);
+        } catch (InvalidConfigurationException e) {
+            throw new IOException("The bundled " + name + " is broken: " + e.getMessage(), e);
+        }
+        return yaml;
     }
 
     private static YamlConfiguration parse(Path file) throws IOException {

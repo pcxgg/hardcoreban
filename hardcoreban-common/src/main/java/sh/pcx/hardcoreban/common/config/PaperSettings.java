@@ -31,6 +31,7 @@ import sh.pcx.hardcoreban.common.world.WorldMatcher;
  * @param webhooks       Discord webhook messages (off by default)
  * @param commandHooks   console commands on ban events (none by default)
  * @param adminGui       the /hardcoreban gui menu
+ * @param language       one of {@link #LANGUAGES}: which bundled messages file is used
  */
 public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
                             int kickDelayTicks, String resetGameMode, boolean failClosed,
@@ -40,10 +41,13 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                             CombatLogSettings combatLog, SpectatorSettings spectatorMode,
                             ReviveSettings revive, DisplaySettings displays, EffectsSettings effects,
                             WebhookSettings webhooks, CommandHookSettings commandHooks,
-                            AdminGuiSettings adminGui) {
+                            AdminGuiSettings adminGui, String language) {
 
     /** Current {@code config-version}. 1.1.x files have none. */
     public static final int CONFIG_VERSION = 2;
+
+    /** Languages with a bundled messages file; English is the fallback for all of them. */
+    public static final List<String> LANGUAGES = List.of("en", "de", "es", "fr", "it", "pl");
 
     private static final Set<String> GAME_MODES = Set.of("SURVIVAL", "ADVENTURE", "CREATIVE");
 
@@ -68,6 +72,13 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
 
         long grace = reader.millisOrOff("grace-period", "0");
 
+        String language = reader.string("language", "en").trim().toLowerCase(Locale.ROOT);
+        if (!LANGUAGES.contains(language)) {
+            reader.problem("language: '" + language + "' is not one of " + String.join(", ", LANGUAGES)
+                    + ", using en");
+            language = "en";
+        }
+
         return new PaperSettings(
                 duration,
                 worlds,
@@ -91,6 +102,7 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                 EffectsSettings.read(reader),
                 WebhookSettings.read(reader),
                 CommandHookSettings.read(reader),
-                AdminGuiSettings.read(reader));
+                AdminGuiSettings.read(reader),
+                language);
     }
 }
