@@ -3,243 +3,336 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PCX-SH/HardcoreBan/actions/workflows/release.yml"><img src="https://github.com/PCX-SH/HardcoreBan/actions/workflows/release.yml/badge.svg" alt="Release Build"></a>
-  <a href="https://github.com/PCX-SH/HardcoreBan/actions/workflows/nightly.yml"><img src="https://github.com/PCX-SH/HardcoreBan/actions/workflows/nightly.yml/badge.svg" alt="Nightly Build"></a>
-  <a href="https://github.com/PCX-SH/HardcoreBan/releases"><img src="https://img.shields.io/github/v/release/PCX-SH/HardcoreBan?style=flat" alt="Latest Release"></a>
+  <a href="https://github.com/pcxgg/HardcoreBan/actions/workflows/ci.yml"><img src="https://github.com/pcxgg/HardcoreBan/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/pcxgg/HardcoreBan/releases"><img src="https://img.shields.io/github/v/release/pcxgg/HardcoreBan?style=flat" alt="Latest Release"></a>
 </p>
 
-A comprehensive Minecraft plugin system for managing hardcore mode temporary bans with MySQL database integration.
+HardcoreBan turns permanent hardcore death into a temporary ban. A player who dies in a hardcore
+world is put into spectator mode, kicked a moment later and kept out until the ban runs out; then
+they come back in survival. Everything beyond that (lives, escalating bans, spectating instead of
+being banned, revives, statistics, webhooks, a ban menu, a Velocity lobby redirect) is optional
+and off by default, so a fresh install behaves like 1.1.x.
 
-## Features
+Upgrading from 1.1.x? Read [Upgrading from 1.1.x](#upgrading-from-11x) first: the plugin, its jar
+and its data folder have new names.
 
-- **Temporary Bans**: Automatically bans players for a configurable duration when they die in hardcore mode
-- **Proxy Integration**: Works with Velocity to prevent banned players from connecting to the hardcore server
-- **Database Storage**: Uses MySQL/MariaDB with HikariCP connection pooling for reliable and scalable ban storage
-- **Spigot & Paper Support**: Works on both Spigot and Paper servers with runtime dependency loading
-- **Admin Commands**: Full suite of commands for managing bans across both Paper and Velocity
-- **Gamemode Reset**: Automatically resets players' gamemode to survival when bans expire
-- **Spectator Mode**: Optionally allows players to see their death location briefly before being kicked
-- **Configurable Messages**: All messages support MiniMessage format for rich text
-- **Permission System**: Granular permissions for admin commands and ban bypass
+## Contents
 
-## Requirements
+- [Platforms](#platforms)
+- [Installation](#installation)
+- [Upgrading from 1.1.x](#upgrading-from-11x)
+- [How it works](#how-it-works)
+- [Commands](#commands)
+- [Permissions](#permissions)
+- [Configuration](#configuration)
+- [Optional features](#optional-features)
+- [Velocity](#velocity)
+- [Storage](#storage)
+- [PlaceholderAPI](#placeholderapi)
+- [Building and testing](#building-and-testing)
+- [What has been tested](#what-has-been-tested)
 
-- Java 21 or higher
-- Paper 1.21.5+ or Spigot 1.21.5+
-- Velocity 3.4.0 or higher (optional, for proxy support)
-- MySQL/MariaDB database server
+## Platforms
+
+One backend jar, `HardcoreBan-<version>.jar`, for Spigot, Paper and Folia. It picks its scheduler
+and text layer at startup. A second jar, `HardcoreBan-Velocity-<version>.jar`, is for a Velocity
+proxy in front of the hardcore server.
+
+| Platform | Target versions | Run on a real server |
+|----------|-----------------|----------------------|
+| Paper | 1.21.1 to 26.3 | 26.3 (build 273): full e2e suite |
+| Folia | 1.21.x to 26.3 | 26.3 (build 30): full e2e suite |
+| Spigot | 1.21.1 to 26.3 | 26.3 (BuildTools 4665-Spigot-bed90fc-227878d): full e2e suite |
+| Velocity | 3.4.0 and later | not run on a real proxy (unit tests only) |
+
+"Full e2e suite" means the seven plugwright cases listed under
+[What has been tested](#what-has-been-tested). No 1.21.x or 26.1/26.2 server has been run; the
+jar is compiled against the 1.21.1 API so that it links on those versions, but that is untested.
+
+Requirements:
+
+- Java 21 or newer (Minecraft 26.x servers need Java 25 themselves).
+- Nothing else for a single server: SQLite and its driver are part of every Spigot and Paper
+  server, and HikariCP is shaded into the jar.
+- A MySQL or MariaDB database only if several servers, or a Velocity proxy, must share the bans.
+- Optional: PlaceholderAPI, Floodgate.
 
 ## Installation
 
-### Paper Plugin
+1. Download `HardcoreBan-<version>.jar` from the [releases](https://github.com/pcxgg/HardcoreBan/releases).
+2. Put it in the server's `plugins` folder and start the server once.
+3. Edit `plugins/HardcoreBan/config.yml`; at least `worlds.hardcore-worlds` and `ban-duration`.
+4. Run `/hardcoreban reload` (the `storage` section needs a restart).
 
-1. Download the `HardcoreBan-Paper.jar` file from the [releases](https://github.com/PCX-SH/HardcoreBan/releases) page
-2. Place the JAR file in your Paper server's `plugins` folder
-3. Start your server once to generate the default configuration
-4. Edit the `plugins/HardcoreBan/config.yml` file to configure database settings
-5. Restart your server
+The plugin does not switch the server to hardcore mode; set `hardcore=true` in
+`server.properties` if you want the vanilla hardcore hearts and death screen.
 
-### Velocity Plugin
+For a proxy network, see [Velocity](#velocity).
 
-1. Download the `HardcoreBan-Velocity.jar` file from the [releases](https://github.com/PCX-SH/HardcoreBan/releases) page
-2. Place the JAR file in your Velocity proxy's `plugins` folder
-3. Start your proxy once to generate the default configuration
-4. Edit the `plugins/hardcoreban/config.yml` file to configure database settings (ensure they match the Paper settings)
-5. Restart your proxy
+## Upgrading from 1.1.x
 
-## Configuration
+- **Remove `HardcoreBan-Paper.jar`.** The plugin is now called `HardcoreBan`, so both would load.
+- **Data folder:** `plugins/HardcoreBan-Paper` becomes `plugins/HardcoreBan`. On first start the
+  old `config.yml` is copied over; the old folder is left alone and can be deleted afterwards.
+- **Config:** a 1.1.x `config.yml` is rewritten in the 2.0 layout. The original is kept as
+  `config.1.1.x-backup.yml`. Your duration, world, spectator, kick delay, game mode and database
+  settings are carried over; the old `messages:` section is moved to `messages.yml`. The console
+  lists every value it moved and anything it could not place.
+- **Database:** 1.1.x used MySQL only, so the upgraded config gets `storage.type: mysql` with your
+  old `database:` settings under `storage.mysql`. On first start the 1.1.x table
+  `hardcoreban_bans` is imported into the new tables (active bans stay active, expired ones go to
+  the history) and then renamed to `hardcoreban_bans_v1_backup`.
+- **Velocity:** replace the 1.1.x Velocity jar with `HardcoreBan-Velocity-<version>.jar`. Its
+  config (`plugins/hardcoreban-velocity/config.yml`) is upgraded the same way; `hardcore-server`
+  becomes the list `hardcore-servers`. The plugin-messaging channel between backend and proxy is
+  gone: both read the same database.
 
-### Paper Plugin Configuration
+Behaviour changes to be aware of:
 
-```yaml
-# HardcoreBan Configuration
+- Deaths in the Nether and End of a hardcore world now ban as well
+  (`worlds.include-dimensions: true`). Set it to `false` for the 1.1.x behaviour.
+- `hardcoreban.bypass` is no longer given to operators. Grant it explicitly.
+- Banned players are refused at login instead of being kicked after joining.
+- Only players HardcoreBan itself put into spectator mode are switched back on return; staff in
+  spectator mode are left alone.
+- Bans longer than about 24.8 days now work (1.1.x silently did nothing for them).
+- Removed commands: `clearall`, `debug`, `sql`, `directban`. `reset` still works, as an alias of
+  `unban`. The permissions `hardcoreban.sql`, `.clearall`, `.debug` and `.reset` are gone;
+  `hardcoreban.unban` replaces `.reset`.
+- Message placeholders are MiniMessage tags now (`<time>`); the old `{time}` form is still
+  understood.
 
-# Ban duration settings
-ban-duration:
-  amount: 24
-  unit: "hours"  # "hours" or "minutes"
+## How it works
 
-# The world that is considered hardcore
-hardcore-world: "world"
+1. A player dies in a hardcore world (or its Nether or End).
+2. The ban is recorded at once and kept in memory; the database write happens in the background
+   and is retried until it succeeds, so a database hiccup never loses a ban.
+3. The player is put into spectator mode and kicked `death.kick-delay-ticks` later.
+4. Logins are checked before the player joins (`AsyncPlayerPreLoginEvent`), against the in-memory
+   ban list. No database query ever runs on a server thread.
+5. When the ban ends, a player who is online (spectator mode) is restored at once; one who is
+   offline gets their game mode back when they next join.
 
-# Whether to affect all worlds or just the specified hardcore world
-affect-all-worlds: false
-
-# What gamemode to set players to when their ban expires
-reset-gamemode: "SURVIVAL"
-
-# Whether to set player to spectator mode on death
-# This allows them to see their death location briefly before being kicked
-set-spectator-on-death: true
-
-# How long to wait before kicking a player after death (in ticks, 20 ticks = 1 second)
-kick-delay-ticks: 60
-
-# How often to check for expired bans (in seconds)
-check-interval: 60
-
-# Database configuration
-database:
-  host: localhost
-  port: 3306
-  database: minecraft
-  username: root
-  password: password
-
-# Logging level
-log-level: "INFO"
-
-# Messages (supports MiniMessage format)
-messages:
-  death-ban: "<red>You died in hardcore mode! You are banned for {time}."
-  kick-message: "<red>You died in hardcore mode! You are banned for {time}."
-  join-banned: "<red>You are still banned from hardcore mode for {time}."
-  gamemode-reset: "<green>Your hardcore ban has expired. Your gamemode has been set to survival."
-```
-
-### Velocity Plugin Configuration
-
-```yaml
-# HardcoreBan Velocity Configuration
-
-# The name of the server that is running in hardcore mode
-hardcore-server: world
-
-# How often to refresh bans from the database (in seconds)
-check-interval: 10
-
-# Database configuration (must match Paper plugin settings)
-database:
-  host: localhost
-  port: 3306
-  database: minecraft
-  username: root
-  password: password
-
-# Messages (supports MiniMessage format)
-messages:
-  title-banned: "<red>Hardcore Mode Banned"
-  subtitle-banned: "<yellow>Ban expires in {time}"
-  chat-banned: "<red>You cannot connect to the hardcore server for {time}."
-```
+If the ban list has never been read (database down since startup), `fail-closed: true` refuses
+every login with a "try again later" message; bans that are already loaded are always enforced.
 
 ## Commands
 
-### Paper Plugin Commands
+`/hardcoreban`, aliases `/hcb` and `/hcban`. Durations look like `30m`, `12h`, `7d`, `1d12h`, `2w`
+or `permanent`. Player names are looked up in HardcoreBan's own records, so offline players work.
 
-| Command | Description |
-|---------|-------------|
-| `/hardcoreban check <player>` | Check if a player is banned |
-| `/hardcoreban list` | List all banned players |
-| `/hardcoreban reset <player>` | Remove a player's ban |
-| `/hardcoreban clearall` | Remove all bans |
-| `/hardcoreban debug` | Run database connection tests |
-| `/hardcoreban sql <query>` | Execute a raw SQL query (admin only) |
-| `/hardcoreban directban <player>` | Directly ban a player for testing |
+| Command | Permission | Description |
+|---------|------------|-------------|
+| `/hcb ban <player> <duration> [reason]` | `hardcoreban.ban` | Ban a player (kicks them if online) |
+| `/hcb unban <player> [reason]` (`pardon`, `reset`) | `hardcoreban.unban` | Lift a ban |
+| `/hcb check [player]` | `hardcoreban.check` | Is a player banned, and for how long |
+| `/hcb list [page]` | `hardcoreban.list` | Active bans |
+| `/hcb history <player>` | `hardcoreban.history` | Past bans: cause, world, place, who lifted them |
+| `/hcb lives <player> [add\|set\|remove <amount>]` | `hardcoreban.lives` | Show or change lives |
+| `/hcb revive <player> [reason]` | `hardcoreban.revive`, or `hardcoreban.revive.item` with a revive item | Revive a banned player |
+| `/hcb reviveitem <player> [amount]` | `hardcoreban.reviveitem` | Give revive items |
+| `/hcb gui [page]` (`menu`) | `hardcoreban.gui` | Menu of active bans: pardon, extend, shorten, history |
+| `/hcb stats [player]` | `hardcoreban.stats` (`.others` for other players) | Deaths, bans, survival times |
+| `/hcb top <deaths\|survival\|bans> [page]` | `hardcoreban.top` | Top lists |
+| `/hcb display <actionbar\|bossbar> <on\|off>` | `hardcoreban.display` | Switch your own displays |
+| `/hcb reload` | `hardcoreban.reload` | Reload `config.yml` and the messages |
+| `/hcb info` | `hardcoreban.info` | Version, platform, database state |
 
-### Velocity Plugin Commands
-
-| Command | Description |
-|---------|-------------|
-| `/vhardcoreban check <player>` | Check if a player is banned |
-| `/vhardcoreban list` | List all banned players |
-| `/vhardcoreban refresh` | Refresh the ban cache from the database |
+`revive`, `gui` and `display` only show up when the feature they belong to is enabled.
 
 ## Permissions
 
-### Paper Plugin Permissions
+| Permission | Default | |
+|------------|---------|---|
+| `hardcoreban.admin` | op | All commands below |
+| `hardcoreban.ban`, `.unban`, `.check`, `.list`, `.history`, `.lives`, `.gui`, `.reload`, `.info` | op | The command of that name |
+| `hardcoreban.revive` | op | Revive without an item |
+| `hardcoreban.reviveitem` | op | Give revive items |
+| `hardcoreban.stats.others` | op | Statistics of other players |
+| `hardcoreban.revive.item` | everyone | Revive while holding a revive item |
+| `hardcoreban.stats`, `.top`, `.display` | everyone | Own statistics, top lists, own displays |
+| `hardcoreban.bypass` | nobody | Deaths never ban this player. Not given to operators |
+| `hardcoreban.rank.<name>` | nobody | Puts the player in a rank from `ranks:` |
 
-| Permission | Description |
-|------------|-------------|
-| `hardcoreban.admin` | Grants access to all HardcoreBan commands (default: op) |
-| `hardcoreban.check` | Allows checking if a player is banned |
-| `hardcoreban.list` | Allows listing all banned players |
-| `hardcoreban.reset` | Allows removing a player's ban |
-| `hardcoreban.clearall` | Allows removing all bans |
-| `hardcoreban.debug` | Allows using debug commands |
-| `hardcoreban.sql` | Allows executing raw SQL queries |
-| `hardcoreban.bypass` | Players with this permission won't be banned on death |
+The bypass is checked at death. A ban issued with `/hcb ban` applies to bypass players too.
 
-### Velocity Plugin Permissions
+## Configuration
 
-| Permission | Description |
-|------------|-------------|
-| `hardcoreban.check` | Allows checking if a player is banned |
-| `hardcoreban.list` | Allows listing all banned players |
-| `hardcoreban.admin` | Allows using admin commands like refresh |
+`plugins/HardcoreBan/config.yml` is commented in full; this is the part a plain install needs.
 
-## How It Works
+```yaml
+language: "en"            # en, de, es, fr, it, pl
+ban-duration: "24h"       # 30m, 12h, 7d, 1d12h, 2w, permanent
 
-1. The Paper plugin monitors for player deaths in hardcore worlds
-2. When a player dies, they are automatically banned for the configured duration
-3. The ban is stored in the MySQL database using HikariCP connection pooling
-4. If configured, the player is put in spectator mode briefly to see their death location
-5. After a short delay, the player is kicked with a ban message
-6. The Velocity plugin checks the database when players try to connect
-7. Banned players are prevented from joining and shown a title message
-8. When a ban expires, the player can rejoin and their gamemode is reset
+worlds:
+  hardcore-worlds:
+    - "world"
+  include-dimensions: true   # also world_nether and world_the_end
+  affect-all-worlds: false
 
-## Database Schema
+death:
+  set-spectator: true
+  kick-delay-ticks: 60
 
-The plugin automatically creates a table called `hardcoreban_bans` with the following structure:
+reset-gamemode: "SURVIVAL"
+fail-closed: true
+debug: false
 
-```sql
-CREATE TABLE IF NOT EXISTS hardcoreban_bans (
-    uuid VARCHAR(36) PRIMARY KEY,
-    player_name VARCHAR(36),
-    expiry BIGINT,
-    banned_by VARCHAR(36),
-    banned_at BIGINT,
-    reason VARCHAR(255)
-);
+storage:
+  type: "sqlite"             # or mysql
+  table-prefix: "hardcoreban_"
+  refresh-interval-seconds: 30
+  retry-interval-seconds: 10
+  sqlite:
+    file: "bans.db"
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "minecraft"
+    username: "root"
+    password: ""
+    ssl: false
+    properties: {}           # extra JDBC driver properties
+  pool:
+    maximum-size: 2
+    connection-timeout-ms: 5000
 ```
 
-## Building from Source
+Messages are in `messages.yml` (MiniMessage). With `language` set to anything but `en`,
+`messages_<language>.yml` is written to the folder on first use; keys it lacks fall back to
+English. The German, Spanish, French, Italian and Polish files were drafted by machine.
+
+A value that cannot be used is replaced by its default and reported in the console and by
+`/hcb reload`; it never stops the plugin.
+
+## Optional features
+
+All of these are off by default. Each has its own commented section in `config.yml`.
+
+| Section | What it does |
+|---------|--------------|
+| `escalation` | `ladder` mode: each ban lasts longer (`1h`, `6h`, `1d`, `7d` by default); the level drops after `decay-after` without a death. |
+| `lives` | A death costs a life; only the last one bans. Lives after a ban, regeneration over time, and an optional life for killing another player (`killer-reward`, with a same-victim cooldown). |
+| `ranks` | `hardcoreban.rank.<name>` sets a ban length, ladder or lives per rank; the highest priority wins. |
+| `grace-period` | Deaths in a new player's first minutes do not count. |
+| `death-causes` | Choose which deaths count: player, entity, environment, void, other. |
+| `combat-log` | Leaving within `tag-seconds` of being hit counts as a death. Kicks and shutdowns never count. |
+| `spectator-mode` | The player stays online as a spectator for the length of the ban instead of being kicked, also across relogs, then is put back at their death spot, spawn, bed, where they are, or a fixed location. `/hcb ban` still keeps players out. |
+| `revive` | `/hcb revive` for staff; a craftable or given revive item (default `NETHER_STAR`, name, model data, item model, optional recipe and XP cost) lets players revive each other. |
+| `displays` | Action-bar lives counter, and a boss bar counting down spectator time, combat tag or grace period. Players can switch either off with `/hcb display`. |
+| `effects` | Harmless lightning on a ban or a lost life; lives prefix in the player list. |
+| `admin-gui` | Step sizes of the extend/shorten buttons in `/hcb gui`. |
+| `webhooks` | Discord messages on ban, unban, revive and expiry, sent in the background. Placeholders: `{player}`, `{uuid}`, `{duration}`, `{time}`, `{reason}`, `{by}`, `{source}`, `{level}`, `{cause}`, `{world}`. Mentions are disabled. With several servers sharing MySQL, every server with the ban loaded posts the expiry: turn `expire` off on all but one. |
+| `command-hooks` | Console commands on ban, first return after a ban, revive and life lost; or `replace-ban` to hand bans to another plugin. Placeholders as for webhooks plus `{duration_compact}` (`1d2h`), and `{lives}`, `{max}` for lives. Values are cleaned to letters, digits, spaces and `_ . - , : ! ?` (at most 100 characters), so they cannot add a command; put `{reason}` last. |
+
+Bedrock players (Floodgate installed): names work with or without the Floodgate prefix in
+commands and tab completion. A prefix other than `.`, `-` or `_` is stripped from `{player}` in
+command hooks.
+
+## Velocity
+
+The proxy plugin keeps banned players off the hardcore servers before they get there. It only
+reads bans; the backend issues them. It needs the backend servers and the proxy to share one
+MySQL or MariaDB database. With SQLite on the backend, each server enforces its own bans; leave
+the proxy's `storage.type` at `none`, and the proxy plugin says at startup that it enforces nothing.
+
+1. Set `storage.type: mysql` on every backend server, all pointing at the same database.
+2. Put `HardcoreBan-Velocity-<version>.jar` in the proxy's `plugins` folder and start it once.
+3. In `plugins/hardcoreban-velocity/config.yml` set `storage.type: mysql`, the same database and
+   `table-prefix`, and the `hardcore-servers` (names from `velocity.toml`).
+
+```yaml
+hardcore-servers:
+  - "hardcore"
+redirect-server: ""     # a lobby to send banned players to instead of refusing them
+fail-closed: true
+stale-after: "2m"       # how old the last read of the ban list may be
+storage:
+  type: "mysql"         # or none
+  table-prefix: "hardcoreban_"
+  refresh-interval-seconds: 10
+  mysql: { host: "localhost", port: 3306, database: "minecraft", username: "root", password: "" }
+```
+
+Commands: `/vhardcoreban` (`/vhcb`) `check <player>`, `list`, `status`, `reload`, all under
+`hardcoreban.admin`. Players serving a ban as a spectator (`spectator-mode`) are let through.
+
+The proxy's view of new bans lags by up to `refresh-interval-seconds`; the backend's own pre-login
+check covers that gap.
+
+## Storage
+
+SQLite (`plugins/HardcoreBan/bans.db`) is the default. MySQL and MariaDB are supported for shared
+bans; the MySQL driver comes with Spigot and Paper and is shaded into the Velocity jar.
+
+Tables (with the default prefix `hardcoreban_`): `schema_version`, `active_bans`, `ban_history`
+(cause, world, coordinates, length, who lifted a ban and why), `players` (lives, levels,
+statistics, display choices) and `deaths`. The schema is versioned and migrated on startup.
+
+Clocks: with MySQL, ban times are taken from the database server's clock, so the hosts of the
+backend servers and the proxy need not agree on the time. With SQLite the local clock is used.
+
+## PlaceholderAPI
+
+With PlaceholderAPI installed: `%hardcoreban_<name>%` with `lives`, `max_lives`, `status`
+(alive, banned, spectator), `time_remaining`, `time_remaining_seconds`, `ban_level`, `deaths`,
+`bans`, `last_cause`, `current_life`, `longest_life`, `lives_prefix`, and
+`top_<deaths|survival|bans>_<n>_name` / `_value`.
+
+## Building and testing
 
 ```bash
-git clone https://github.com/PCX-SH/HardcoreBan.git
+git clone https://github.com/pcxgg/HardcoreBan.git
 cd HardcoreBan
-mvn clean package
+./gradlew build
 ```
 
-The compiled JARs will be in `hardcoreban-paper/target/` and `hardcoreban-velocity/target/`.
+The jars are `hardcoreban-backend/build/libs/HardcoreBan-<version>.jar` and
+`hardcoreban-velocity/build/libs/HardcoreBan-Velocity-<version>.jar`. Building needs JDK 25 (the
+tests run on the Minecraft 26.3 API); the plugin itself is Java 21 bytecode.
 
-## Troubleshooting
+The build uses pcxgg forks of MockBukkit and plugwright for Minecraft 26.3, which are not
+published. CI builds them with `.github/actions/bootstrap-forks`; locally, publish them to
+`~/.m2` the same way.
 
-### MySQL Connection Issues
+End-to-end tests boot a real server and drive it with bots. They need a plugwright checkout next
+to this repository (`../plugwright`):
 
-- Ensure the database exists and the MySQL user has appropriate permissions
-- Check that the credentials in both Paper and Velocity configs match
-- Verify that the MySQL server is reachable from your Minecraft servers
-- The plugin uses HikariCP connection pooling which handles reconnections automatically
+```bash
+./gradlew :hardcoreban-backend:plugwrightTest          # Paper 26.3, every spec
+./gradlew :hardcoreban-backend:plugwrightTestFolia     # Folia 26.3, death-ban.spec.ts
+./gradlew :hardcoreban-backend:plugwrightTestSpigot -PspigotJar=/path/to/spigot-26.3.jar
+```
 
-### Ban Synchronization Issues
+Without `-PspigotJar` the Spigot task builds Spigot with BuildTools once (needs git and network).
+`-PtestFiles=<spec>` picks other specs; ports are set with `-Pe2ePort`, `-Pe2eFoliaPort`,
+`-Pe2eSpigotPort` and the matching `...RconPort` properties. CI runs the unit tests only, not the
+e2e suites.
 
-- Ensure both plugins are using the same database
-- Check that the table structure is correct
-- Verify database connection is successful on both sides
-- Try using the `/hardcoreban debug` command to test database connectivity
-- Use `/vhardcoreban refresh` on Velocity to force a cache refresh
+## What has been tested
 
-### Performance Considerations
+On real servers (plugwright, SQLite, default config with a 15 s ban), on Paper 26.3, Folia 26.3
+and Spigot 26.3 alike, all seven cases pass:
 
-- HikariCP manages a connection pool (default: 2-10 connections) for optimal performance
-- Consider adding indexes to the database if you have a large number of bans
-- Adjust the check interval based on your server's needs
+- a death in the hardcore world: spectator, kick, refused at login, `/hcb unban`, back in survival
+- a death ban runs out on its own and the player is restored
+- `/hcb ban` kicks an online player, and a short ban expires
+- a death in the hardcore world's Nether is banned
+- `hardcoreban.bypass` players are not banned
+- operators are not exempt by default
+- staff in spectator mode are not switched to survival when they join
 
-### Runtime Dependencies (Spigot)
+Unit tests only (JUnit, MockBukkit on the 26.3 API):
 
-On Spigot servers, the plugin automatically downloads required dependencies on first startup:
-- HikariCP 6.2.1
-- MySQL Connector/J 9.2.0
-- SLF4J API 2.0.16
-
-Dependencies are cached in `plugins/HardcoreBan-Paper/libraries/` and verified with SHA-256 checksums. Paper 1.21+ servers provide these libraries natively, so no download is needed.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+- everything under [Optional features](#optional-features); none of it has run on a real server
+- the Spigot action bar, boss bar and player-list name (the Spigot chat, kick and login-refusal
+  texts did run on the real Spigot server)
+- Paper and Spigot 1.21.x, and Paper with Adventure 4: not run anywhere
+- the Velocity plugin: not run on a real proxy
+- MySQL: the storage tests ran against a local MariaDB 10.11; no server or proxy has been run on
+  MySQL
+- real Discord, PlaceholderAPI and Floodgate: stand-ins in tests
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+MIT; see [LICENSE](LICENSE).
