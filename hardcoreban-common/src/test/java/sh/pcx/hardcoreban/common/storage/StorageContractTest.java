@@ -245,6 +245,19 @@ abstract class StorageContractTest {
     }
 
     @Test
+    void playerRowsCanBeReadByChangeTime() throws Exception {
+        SqlBanStorage storage = writer();
+        storage.savePlayer(PlayerStats.empty(ALICE, "Alice"));
+        long between = storage.currentTimeMillis() + 1;
+        Thread.sleep(5);
+        storage.savePlayer(PlayerStats.empty(BOB, "Bob"));
+
+        List<PlayerStats> changed = storage.loadPlayersUpdatedSince(between);
+        assertEquals(List.of(BOB), changed.stream().map(PlayerStats::uuid).toList());
+        assertEquals(2, storage.loadPlayersUpdatedSince(0).size());
+    }
+
+    @Test
     void deathsAndKillerRewards() throws Exception {
         SqlBanStorage storage = writer();
         DeathInfo where = new DeathInfo("PLAYER_ATTACK", "world", 0, 70, 0);

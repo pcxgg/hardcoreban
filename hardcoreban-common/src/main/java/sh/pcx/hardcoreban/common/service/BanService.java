@@ -85,6 +85,11 @@ public final class BanService {
                          String lastError) {
     }
 
+    /** How often the refresh re-reads the whole players table instead of the changed rows. */
+    static final long FULL_PLAYER_RELOAD_MS = 10 * 60_000L;
+    /** How far back the changed-rows read reaches past the previous read. */
+    static final long PLAYER_READ_OVERLAP_MS = 60_000L;
+
     private final BanStorage storage;
     private final Executor executor;
     private final LongSupplier clock;
@@ -112,6 +117,9 @@ public final class BanService {
     private long lastConnectAttemptAt = Long.MIN_VALUE / 2;
     private long lastFlushFailureAt = Long.MIN_VALUE / 2;
     private long lastRefreshAttemptAt = Long.MIN_VALUE / 2;
+    private long lastFullPlayerLoadAt = Long.MIN_VALUE / 2;
+    /** Storage-clock time from which the next refresh reads changed player rows. */
+    private long playersSince = Long.MIN_VALUE;
     private boolean journalDirty;
     private boolean journalOnDisk;
     private String lastLoggedError;
@@ -516,13 +524,24 @@ public final class BanService {
         List<Ban> activeRows;
         List<PlayerStats> playerRows;
         long offset;
+        long local = clock.getAsLong();
+        // Player rows: the whole table on the first load and every FULL_PLAYER_RELOAD_MS (rows
+        // deleted by hand); in between only the rows saved since the last read, with an overlap
+        // for saves that committed late.
+        boolean fullPlayers = !loaded || local - lastFullPlayerLoadAt >= FULL_PLAYER_RELOAD_MS;
+        long storageNow;
         try {
-            offset = storage.currentTimeMillis() - clock.getAsLong();
+            storageNow = storage.currentTimeMillis();
+            offset = storageNow - local;
             activeRows = storage.loadActiveBans();
-            playerRows = storage.loadPlayers();
+            playerRows = fullPlayers ? storage.loadPlayers() : storage.loadPlayersUpdatedSince(playersSince);
         } catch (StorageException e) {
             failed("Could not read bans from the database: " + e.getMessage(), e);
             return;
+        }
+        playersSince = storageNow - PLAYER_READ_OVERLAP_MS;
+        if (fullPlayers) {
+            lastFullPlayerLoadAt = local;
         }
         // Ignore sub-second jitter so "now" does not wobble with network latency.
         clockOffset = Math.abs(offset) < 1000 ? 0 : offset;
@@ -586,7 +605,9 @@ public final class BanService {
                 }
                 index(fresh.uuid(), fresh.name());
             }
-            players.keySet().retainAll(statsSnapshot.keySet());
+            if (fullPlayers) {
+                players.keySet().retainAll(statsSnapshot.keySet());
+            }
             players.putAll(statsSnapshot);
             for (PlayerStats stats : statsSnapshot.values()) {
                 index(stats.uuid(), stats.name());

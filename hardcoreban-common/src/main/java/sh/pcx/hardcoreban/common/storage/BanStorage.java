@@ -59,6 +59,15 @@ public interface BanStorage extends AutoCloseable {
     /** Every row of the players table (lives, ban level, counters). */
     List<PlayerStats> loadPlayers() throws StorageException;
 
+    /**
+     * The rows of the players table saved at or after {@code since} (storage clock, see
+     * {@link #currentTimeMillis()}); for the periodic refresh, which would otherwise re-read
+     * the whole table. Implementations without a change time may return every row.
+     */
+    default List<PlayerStats> loadPlayersUpdatedSince(long since) throws StorageException {
+        return loadPlayers();
+    }
+
     /** Inserts or replaces one player's row. */
     void savePlayer(PlayerStats stats) throws StorageException;
 

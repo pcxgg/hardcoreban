@@ -361,26 +361,34 @@ public final class SqlBanStorage implements BanStorage {
 
     @Override
     public List<PlayerStats> loadPlayers() throws StorageException {
+        return loadPlayersUpdatedSince(Long.MIN_VALUE);
+    }
+
+    @Override
+    public List<PlayerStats> loadPlayersUpdatedSince(long since) throws StorageException {
         List<PlayerStats> out = new ArrayList<>();
         try (Connection connection = connection();
-             Statement statement = connection.createStatement();
-             ResultSet rows = statement.executeQuery("SELECT * FROM " + players)) {
-            while (rows.next()) {
-                UUID uuid = uuid(rows.getString("uuid"));
-                if (uuid == null) {
-                    continue;
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT * FROM " + players + " WHERE updated_at >= ?")) {
+            statement.setLong(1, since);
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    UUID uuid = uuid(rows.getString("uuid"));
+                    if (uuid == null) {
+                        continue;
+                    }
+                    int lives = rows.getInt("lives");
+                    if (rows.wasNull()) {
+                        lives = PlayerStats.UNSET;
+                    }
+                    out.add(new PlayerStats(uuid, rows.getString("player_name"), lives,
+                            rows.getLong("lives_updated_at"), rows.getInt("ban_level"), rows.getLong("last_death_at"),
+                            rows.getString("last_death_cause"), rows.getLong("life_started_at"),
+                            rows.getLong("longest_survival_ms"), rows.getInt("deaths"), rows.getInt("bans"),
+                            rows.getLong("first_join_at"), rows.getInt("plugin_spectator") != 0,
+                            rows.getInt("return_pending") != 0, nullableBoolean(rows, "show_actionbar"),
+                            nullableBoolean(rows, "show_bossbar")));
                 }
-                int lives = rows.getInt("lives");
-                if (rows.wasNull()) {
-                    lives = PlayerStats.UNSET;
-                }
-                out.add(new PlayerStats(uuid, rows.getString("player_name"), lives,
-                        rows.getLong("lives_updated_at"), rows.getInt("ban_level"), rows.getLong("last_death_at"),
-                        rows.getString("last_death_cause"), rows.getLong("life_started_at"),
-                        rows.getLong("longest_survival_ms"), rows.getInt("deaths"), rows.getInt("bans"),
-                        rows.getLong("first_join_at"), rows.getInt("plugin_spectator") != 0,
-                        rows.getInt("return_pending") != 0, nullableBoolean(rows, "show_actionbar"),
-                        nullableBoolean(rows, "show_bossbar")));
             }
         } catch (SQLException e) {
             throw failure("load player data", e);

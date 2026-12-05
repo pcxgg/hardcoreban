@@ -21,6 +21,8 @@ final class FakeStorage implements BanStorage {
 
     final Map<UUID, Ban> active = new LinkedHashMap<>();
     final Map<UUID, PlayerStats> players = new LinkedHashMap<>();
+    /** Storage-clock save time of each player row. */
+    final Map<UUID, Long> updatedAt = new LinkedHashMap<>();
     final List<DeathRecord> deaths = new ArrayList<>();
     final List<String> lifts = new ArrayList<>();
     final List<String> calls = new ArrayList<>();
@@ -110,9 +112,22 @@ final class FakeStorage implements BanStorage {
     }
 
     @Override
+    public synchronized List<PlayerStats> loadPlayersUpdatedSince(long since) throws StorageException {
+        touch("loadPlayersUpdatedSince");
+        return players.values().stream().filter(p -> updatedAt.getOrDefault(p.uuid(), 0L) >= since).toList();
+    }
+
+    @Override
     public synchronized void savePlayer(PlayerStats stats) throws StorageException {
         write("savePlayer " + stats.name());
         players.put(stats.uuid(), stats);
+        updatedAt.put(stats.uuid(), localClock.getAsLong() + clockSkewMs);
+    }
+
+    /** A row written by another server at the current storage time. */
+    synchronized void putPlayerFromElsewhere(PlayerStats stats) {
+        players.put(stats.uuid(), stats);
+        updatedAt.put(stats.uuid(), localClock.getAsLong() + clockSkewMs);
     }
 
     @Override

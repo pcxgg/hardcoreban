@@ -316,6 +316,35 @@ class BanServiceTest {
         assertEquals(List.of("discovered Bob", "lifted Bob OTHER remote"), events);
     }
 
+    /** The refresh reads only player rows saved since the last read, and the whole table rarely. */
+    @Test
+    void refreshReadsOnlyChangedPlayerRows() {
+        storage.putPlayerFromElsewhere(PlayerStats.empty(BOB, "Bob").withLives(2, clock.get()));
+        BanService service = started();
+        assertEquals(1, storage.calls.stream().filter("loadPlayers"::equals).count());
+        assertEquals(2, service.stats(BOB).orElseThrow().lives());
+
+        advance(REFRESH);
+        storage.putPlayerFromElsewhere(PlayerStats.empty(ALICE, "Alice").withLives(1, clock.get()));
+        storage.calls.clear();
+        service.maintenance();
+        assertEquals(List.of("clock", "loadActiveBans", "loadPlayersUpdatedSince"), storage.calls);
+        assertEquals(1, service.stats(ALICE).orElseThrow().lives(), "a row saved elsewhere is picked up");
+        assertEquals(2, service.stats(BOB).orElseThrow().lives(), "unchanged rows stay cached");
+
+        // A row deleted by hand only disappears with the next full read.
+        storage.players.remove(BOB);
+        advance(REFRESH);
+        service.maintenance();
+        assertTrue(service.stats(BOB).isPresent());
+        advance(BanService.FULL_PLAYER_RELOAD_MS);
+        storage.calls.clear();
+        service.maintenance();
+        assertTrue(storage.calls.contains("loadPlayers"), storage.calls.toString());
+        assertTrue(service.stats(BOB).isEmpty());
+        assertTrue(service.stats(ALICE).isPresent());
+    }
+
     @Test
     void readOnlyClientsIgnoreExpiredRowsAndCannotWrite() {
         long now = clock.get();
