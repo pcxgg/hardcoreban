@@ -74,8 +74,6 @@ default, and a set of optional features that are all off by default.
   - `/hcb revive` and a revive item, default `NETHER_STAR` (`revive`)
   - PlaceholderAPI placeholders (`%hardcoreban_...%`)
   - Discord webhooks on ban, unban, revive and expiry (`webhooks`)
-  - `/hcb stats` and `/hcb top` lists
-  - ban menu `/hcb gui` (`admin-gui`)
   - Velocity lobby redirect (`redirect-server`)
   - Floodgate-aware names
   - a grace period for new players, and filters for which deaths count (`grace-period`, `death-causes`)
@@ -85,6 +83,8 @@ default, and a set of optional features that are all off by default.
   - console command hooks (`command-hooks`)
   - cosmetic lightning and a lives prefix in the player list (`effects`)
   - German, Spanish, French, Italian and Polish messages (`language`), drafted by machine
+- `/hcb stats` and `/hcb top` lists (`stats`) and the ban menu `/hcb gui` (`admin-gui`): on by
+  default, since they only add commands; each can be switched off.
 - New permissions: `hardcoreban.ban`, `.unban`, `.history`, `.lives`, `.revive`, `.revive.item`,
   `.reviveitem`, `.gui`, `.stats`, `.stats.others`, `.top`, `.display`, `.reload`, `.info`,
   `.rank.<name>`.

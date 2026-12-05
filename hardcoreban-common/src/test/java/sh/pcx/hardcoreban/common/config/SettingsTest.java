@@ -42,6 +42,18 @@ class SettingsTest {
         assertEquals("hardcoreban_", settings.storage().tablePrefix());
         assertEquals(2, settings.storage().poolSize());
         assertFalse(settings.storage().ssl());
+        assertTrue(settings.adminGui().enabled());
+        assertTrue(settings.stats().enabled());
+        assertEquals(List.of(), reader.problems());
+    }
+
+    @Test
+    void theAdminGuiAndStatsCanBeSwitchedOff() {
+        ConfigReader reader = new ConfigReader(source("admin-gui.enabled", false, "stats.enabled", "off"));
+        PaperSettings settings = PaperSettings.read(reader);
+        assertFalse(settings.adminGui().enabled());
+        assertEquals(List.of(3_600_000L, 86_400_000L), settings.adminGui().stepsMs());
+        assertFalse(settings.stats().enabled());
         assertEquals(List.of(), reader.problems());
     }
 

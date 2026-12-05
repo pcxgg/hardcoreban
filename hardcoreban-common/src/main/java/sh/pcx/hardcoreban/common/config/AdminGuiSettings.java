@@ -8,9 +8,11 @@ import sh.pcx.hardcoreban.common.time.DurationParser;
 /**
  * The {@code admin-gui} section.
  *
+ * @param enabled whether {@code /hardcoreban gui} is available at all (it still needs
+ *                hardcoreban.gui)
  * @param stepsMs how far one click extends or shortens a ban, smallest first; 1 to 3 steps
  */
-public record AdminGuiSettings(List<Long> stepsMs) {
+public record AdminGuiSettings(boolean enabled, List<Long> stepsMs) {
 
     static final int MAX_STEPS = 3;
 
@@ -32,6 +34,6 @@ public record AdminGuiSettings(List<Long> stepsMs) {
             steps = new ArrayList<>(defaults.stream().map(BanDuration::toMillis).toList());
         }
         steps.sort(null);
-        return new AdminGuiSettings(List.copyOf(steps));
+        return new AdminGuiSettings(reader.bool("admin-gui.enabled", true), List.copyOf(steps));
     }
 }

@@ -138,7 +138,9 @@ or `permanent`. Player names are looked up in HardcoreBan's own records, so offl
 | `/hcb reload` | `hardcoreban.reload` | Reload `config.yml` and the messages |
 | `/hcb info` | `hardcoreban.info` | Version, platform, database state |
 
-`revive`, `gui` and `display` only show up when the feature they belong to is enabled.
+`display` only shows up while a display is enabled, and `revive` only shows up for players without
+`hardcoreban.revive` while the revive item is enabled. `gui`, `stats` and `top` can be switched off
+in `config.yml` (`admin-gui.enabled`, `stats.enabled`); they are on by default.
 
 ## Permissions
 
@@ -207,7 +209,8 @@ A value that cannot be used is replaced by its default and reported in the conso
 
 ## Optional features
 
-All of these are off by default. Each has its own commented section in `config.yml`.
+Each has its own commented section in `config.yml`. All are off by default except `admin-gui` and
+`stats`, which only add commands.
 
 | Section | What it does |
 |---------|--------------|
@@ -221,7 +224,8 @@ All of these are off by default. Each has its own commented section in `config.y
 | `revive` | `/hcb revive` for staff; a craftable or given revive item (default `NETHER_STAR`, name, model data, item model, optional recipe and XP cost) lets players revive each other. |
 | `displays` | Action-bar lives counter, and a boss bar counting down spectator time, combat tag or grace period. Players can switch either off with `/hcb display`. |
 | `effects` | Harmless lightning on a ban or a lost life; lives prefix in the player list. |
-| `admin-gui` | Step sizes of the extend/shorten buttons in `/hcb gui`. |
+| `admin-gui` | `/hcb gui` on or off, and the step sizes of its extend/shorten buttons. |
+| `stats` | `/hcb stats` and `/hcb top` on or off. Deaths and survival times are recorded either way. |
 | `webhooks` | Discord messages on ban, unban, revive and expiry, sent in the background. Placeholders: `{player}`, `{uuid}`, `{duration}`, `{time}`, `{reason}`, `{by}`, `{source}`, `{level}`, `{cause}`, `{world}`. Mentions are disabled. With several servers sharing MySQL, every server with the ban loaded posts the expiry: turn `expire` off on all but one. |
 | `command-hooks` | Console commands on ban, first return after a ban, revive and life lost; or `replace-ban` to hand bans to another plugin. Placeholders as for webhooks plus `{duration_compact}` (`1d2h`), and `{lives}`, `{max}` for lives. Values are cleaned to letters, digits, spaces and `_ . - , : ! ?` (at most 100 characters), so they cannot add a command; put `{reason}` last. |
 

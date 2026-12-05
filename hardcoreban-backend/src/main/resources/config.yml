@@ -198,12 +198,17 @@ effects:
     # (needs lives.enabled).
     player-list: false
 
-# The ban menu, /hardcoreban gui.
+# The ban menu, /hardcoreban gui (for staff with hardcoreban.gui).
 admin-gui:
+  enabled: true
   # How much one click on the extend and shorten buttons changes a ban. Up to three steps.
   steps:
     - "1h"
     - "1d"
+
+# /hardcoreban stats and /hardcoreban top. Deaths and survival times are recorded either way.
+stats:
+  enabled: true
 
 # Discord webhook messages for bans. Sending happens in the background: a slow or failing
 # Discord never affects the game. Player names and reasons are escaped, and the messages

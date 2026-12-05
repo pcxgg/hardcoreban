@@ -140,8 +140,9 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
     }
 
     /**
-     * Whether the sender may use (and sees) the subcommand. The player-facing ones only count
-     * while their feature is switched on: revive with the revive item, and display.
+     * Whether the sender may use (and sees) the subcommand. Some only count while their feature
+     * is switched on: revive for non-staff with the revive item, display with a display, gui with
+     * admin-gui, and stats and top with stats.
      */
     private boolean allowed(Subcommand sub, CommandSender sender) {
         PaperSettings settings = plugin.settings();
@@ -149,6 +150,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             case "revive" -> sender.hasPermission(REVIVE_PERMISSION)
                     || settings.revive().itemEnabled() && sender.hasPermission(REVIVE_ITEM_PERMISSION);
             case "display" -> settings.displays().anyEnabled() && sender.hasPermission(sub.permission());
+            case "gui" -> settings.adminGui().enabled() && sender.hasPermission(sub.permission());
+            case "stats", "top" -> settings.stats().enabled() && sender.hasPermission(sub.permission());
             default -> sender.hasPermission(sub.permission());
         };
     }

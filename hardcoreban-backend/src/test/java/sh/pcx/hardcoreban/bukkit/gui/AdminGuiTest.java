@@ -197,4 +197,18 @@ class AdminGuiTest extends PluginTestSupport {
         Inventory top = nobody.getOpenInventory().getTopInventory();
         assertFalse(top != null && top.getHolder() instanceof AdminGui.ListMenu);
     }
+
+    @Test
+    void theMenuCanBeSwitchedOffInTheConfig() throws java.io.IOException {
+        restartWithConfig(config -> config.replace("admin-gui:\n  enabled: true", "admin-gui:\n  enabled: false"));
+        banned("Alice", HOUR);
+        lines(admin);
+
+        admin.performCommand("hcb gui");
+        server.getScheduler().performOneTick();
+
+        assertFalse(top() != null && top().getHolder() instanceof AdminGui.ListMenu, "no menu opened");
+        assertEquals(List.of("You don't have permission to do that."), lines(admin));
+        assertFalse(server.getCommandTabComplete(admin, "hcb ").contains("gui"));
+    }
 }

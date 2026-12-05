@@ -107,4 +107,20 @@ class StatsCommandTest extends PluginTestSupport {
         assertFalse(back.returnPending(), "cleared on the first return");
         assertTrue(back.lifeStartedAt() >= joined.lifeStartedAt());
     }
+
+    @Test
+    void statsAndTopCanBeSwitchedOffInTheConfig() throws java.io.IOException {
+        deadAlice();
+        restartWithConfig(config -> config.replace("stats:\n  enabled: true", "stats:\n  enabled: false"));
+        consoleLines();
+
+        console("hcb stats Alice");
+        console("hcb top deaths");
+        console("hcb help");
+
+        List<String> lines = consoleLines();
+        assertEquals("You don't have permission to do that.", lines.get(0));
+        assertEquals("You don't have permission to do that.", lines.get(1));
+        assertTrue(lines.stream().noneMatch(l -> l.contains("/hcb stats") || l.contains("/hcb top")), lines.toString());
+    }
 }
