@@ -188,7 +188,8 @@ public final class Enforcement implements BanService.Listener {
             // A combat logger left in their own game mode and has nothing to restore, unless
             // they serve the ban as a spectator: they become one when they return.
             service.updateStats(player.getUniqueId(), player.getName(), current -> outcome.stats()
-                    .withPluginSpectator(!combatLog || spectatorBan || current.pluginSpectator()));
+                    .withPluginSpectator(!combatLog || spectatorBan || current.pluginSpectator())
+                    .withReturnPending(true));
             recordDeath(player, death, combatLog, outcome, before, now);
         } else {
             plugin.log().warn("The ban of " + player.getName() + " is enforced, but their player record could not "
@@ -356,7 +357,12 @@ public final class Enforcement implements BanService.Listener {
             return Optional.empty();
         }
         Ban ban = event.getBan();
-        service().ban(ban);
+        BanService service = service();
+        service.ban(ban);
+        if (service.isKnown()) {
+            // Marks the player's next return to the game (see checkReturn).
+            service.updateStats(ban.uuid(), ban.name(), stats -> stats.withReturnPending(true));
+        }
         return Optional.of(ban);
     }
 
@@ -417,7 +423,7 @@ public final class Enforcement implements BanService.Listener {
             Bukkit.getPluginManager().callEvent(new PlayerHardcoreUnbanEvent(ban, type, by, reason, false));
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
-                plugin.scheduler().runForEntity(player, () -> restoreIfNeeded(player), null);
+                plugin.scheduler().runForEntity(player, () -> afterBan(player), null);
             }
         });
         return lifted;
@@ -432,8 +438,11 @@ public final class Enforcement implements BanService.Listener {
             long now = service.now();
             RankSettings rank = rankOf(player);
             PaperSettings settings = plugin.settings();
-            service.updateStats(player.getUniqueId(), player.getName(),
-                    stats -> DeathRules.regenerate(settings, rank, stats.withFirstJoin(now), now));
+            service.updateStats(player.getUniqueId(), player.getName(), stats -> {
+                PlayerStats joined = DeathRules.regenerate(settings, rank, stats.withFirstJoin(now), now);
+                // The first life starts at the first join; survival times are measured from it.
+                return joined.lifeStartedAt() > 0 ? joined : joined.withLifeStartedAt(now);
+            });
         }
         BanService.Verdict verdict = service.check(player.getUniqueId());
         if (verdict.access() == BanService.Access.BANNED) {
@@ -452,7 +461,29 @@ public final class Enforcement implements BanService.Listener {
             enterSpectator(player, active.get(), "spectator-join");
             return;
         }
+        afterBan(player);
+    }
+
+    /** Restores the game mode and handles the first return once a ban is over. Entity thread. */
+    private void afterBan(Player player) {
         restoreIfNeeded(player);
+        checkReturn(player);
+    }
+
+    /**
+     * The player is back in the game for the first time since a ban ended (they joined after it,
+     * or it ended while they were online): their next life starts now. Entity thread.
+     */
+    void checkReturn(Player player) {
+        BanService service = service();
+        UUID uuid = player.getUniqueId();
+        if (!player.isOnline() || !service.isKnown() || service.activeBan(uuid).isPresent()
+                || !service.stats(uuid).map(PlayerStats::returnPending).orElse(false)) {
+            return;
+        }
+        long now = service.now();
+        service.updateStats(uuid, player.getName(), s -> s.withReturnPending(false).withLifeStartedAt(now));
+        plugin.log().debug(player.getName() + " returned after a hardcore ban");
     }
 
     /** Whether the player has an active ban served as a spectator. Any thread. */
@@ -590,7 +621,7 @@ public final class Enforcement implements BanService.Listener {
             Bukkit.getPluginManager().callEvent(new PlayerHardcoreUnbanEvent(ban, type, null, null, remote));
             Player player = Bukkit.getPlayer(ban.uuid());
             if (player != null) {
-                plugin.scheduler().runForEntity(player, () -> restoreIfNeeded(player), null);
+                plugin.scheduler().runForEntity(player, () -> afterBan(player), null);
             }
         });
     }
@@ -639,6 +670,18 @@ public final class Enforcement implements BanService.Listener {
     /** The ban's source, marked when it is served as a spectator: "death, spectator". */
     public static String describe(Ban ban) {
         return sourceName(ban.source()) + (ban.mode() == BanMode.SPECTATOR ? ", spectator" : "");
+    }
+
+    /** "alive", "banned" or "spectator" (messages status-*), for stats and placeholders. */
+    public String statusName(Optional<Ban> ban) {
+        String key = ban.isEmpty() ? "status-alive"
+                : ban.get().mode() == BanMode.SPECTATOR ? "status-spectator" : "status-banned";
+        return plugin.text().plain(plugin.messages().get(key), Map.of());
+    }
+
+    /** A damage cause name for players: "LAVA" becomes "lava", "COMBAT_LOG" "combat log". */
+    public static String causeName(String cause) {
+        return cause == null ? "-" : cause.toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 
     static String sourceName(BanSource source) {

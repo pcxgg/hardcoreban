@@ -29,11 +29,13 @@ import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanSource;
+import sh.pcx.hardcoreban.common.model.DeathRecord;
 import sh.pcx.hardcoreban.common.model.HistoryEntry;
 import sh.pcx.hardcoreban.common.model.KnownPlayer;
 import sh.pcx.hardcoreban.common.model.PlayerStats;
 import sh.pcx.hardcoreban.common.rules.DeathRules;
 import sh.pcx.hardcoreban.common.service.BanService;
+import sh.pcx.hardcoreban.common.stats.Leaderboards;
 import sh.pcx.hardcoreban.common.time.BanDuration;
 import sh.pcx.hardcoreban.common.time.DurationFormatter;
 import sh.pcx.hardcoreban.common.time.DurationParser;
@@ -99,6 +101,10 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                         "Revive a banned player", this::revive),
                 new Subcommand("reviveitem", List.of(), "hardcoreban.reviveitem", "<player> [amount]",
                         "Give a player revive items", this::reviveItem),
+                new Subcommand("stats", List.of(), STATS_PERMISSION, "[player]",
+                        "Show hardcore statistics", this::stats),
+                new Subcommand("top", List.of(), "hardcoreban.top", "<deaths|survival|bans> [page]",
+                        "Show the top players", this::top),
                 new Subcommand("display", List.of(), "hardcoreban.display", "<actionbar|bossbar> <on|off>",
                         "Switch your action bar or boss bar on or off", this::display),
                 new Subcommand("reload", List.of(), "hardcoreban.reload", "",
@@ -526,6 +532,131 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         plugin.displays().refreshSoon(player);
     }
 
+    public static final String STATS_PERMISSION = "hardcoreban.stats";
+    public static final String STATS_OTHERS_PERMISSION = "hardcoreban.stats.others";
+    static final int RECENT_LIVES = 5;
+
+    /** Your own statistics, or (with hardcoreban.stats.others) anyone's. */
+    private void stats(CommandSender sender, String label, String[] args) {
+        if (args.length > 1) {
+            usage(sender, label, "stats");
+            return;
+        }
+        if (args.length == 0) {
+            if (sender instanceof Player player) {
+                showStats(sender, new KnownPlayer(player.getUniqueId(), player.getName()));
+            } else {
+                usage(sender, label, "stats");
+            }
+            return;
+        }
+        boolean self = sender instanceof Player player && player.getName().equalsIgnoreCase(args[0]);
+        if (!self && !sender.hasPermission(STATS_OTHERS_PERMISSION)) {
+            send(sender, "no-permission");
+            return;
+        }
+        lookup(sender, args[0], target -> showStats(sender, target));
+    }
+
+    private void showStats(CommandSender sender, KnownPlayer target) {
+        BanService service = plugin.service();
+        PaperSettings settings = plugin.settings();
+        Optional<PlayerStats> known = service.stats(target.uuid());
+        Optional<Ban> ban = service.activeBan(target.uuid());
+        if (known.isEmpty() && ban.isEmpty()) {
+            send(sender, "stats-none", "player", target.name());
+            return;
+        }
+        long now = service.now();
+        PlayerStats stats = known.orElseGet(() -> PlayerStats.empty(target.uuid(), target.name()));
+        send(sender, "stats-header", "player", target.name());
+        String status = plugin.enforcement().statusName(ban);
+        if (ban.isPresent()) {
+            status += ", " + DurationFormatter.format(ban.get().remainingMillis(now)) + " left";
+        }
+        send(sender, "stats-status", "status", status);
+        if (settings.lives().enabled()) {
+            Player online = Bukkit.getPlayer(target.uuid());
+            RankSettings rank = online == null ? null : plugin.enforcement().rankOf(online);
+            PlayerStats regenerated = DeathRules.regenerate(settings, rank, stats, now);
+            send(sender, "stats-lives", "lives", String.valueOf(DeathRules.lives(settings, rank, regenerated)),
+                    "max", String.valueOf(DeathRules.maxLives(settings.lives(), rank)));
+        }
+        send(sender, "stats-counts", "deaths", String.valueOf(stats.deaths()), "bans", String.valueOf(stats.bans()),
+                "level", String.valueOf(stats.banLevel()));
+        long current = ban.isPresent() ? 0 : stats.currentSurvivalMs(now);
+        send(sender, "stats-survival",
+                "current", current > 0 ? DurationFormatter.format(current) : "-",
+                "longest", DurationFormatter.format(Leaderboards.longestLifeMs(stats, now, ban.isPresent())));
+        if (stats.lastDeathAt() > 0) {
+            send(sender, "stats-last-death", "cause", Enforcement.causeName(stats.lastDeathCause()),
+                    "ago", DurationFormatter.format(Math.max(0, now - stats.lastDeathAt())));
+        }
+        whenDone(sender, service.deaths(target.uuid(), RECENT_LIVES), deaths -> {
+            if (deaths.isEmpty()) {
+                return;
+            }
+            send(sender, "stats-lives-header");
+            DateTimeFormatter date = DATE.withZone(ZoneId.systemDefault());
+            for (DeathRecord death : deaths) {
+                send(sender, "stats-life-entry",
+                        "date", date.format(Instant.ofEpochMilli(death.diedAt())),
+                        "survived", death.survivalMs() > 0 ? DurationFormatter.format(death.survivalMs()) : "-",
+                        "cause", Enforcement.causeName(death.death() == null ? null : death.death().cause()));
+            }
+        });
+    }
+
+    private static final List<String> TOP_CATEGORIES =
+            Arrays.stream(Leaderboards.Category.values()).map(Leaderboards.Category::key).toList();
+
+    /** The top list of a category, from the cached player data. */
+    private void top(CommandSender sender, String label, String[] args) {
+        Optional<Leaderboards.Category> category = args.length == 0 ? Optional.empty()
+                : Leaderboards.Category.parse(args[0]);
+        if (category.isEmpty() || args.length > 2) {
+            usage(sender, label, "top");
+            return;
+        }
+        int page = 1;
+        if (args.length == 2) {
+            try {
+                page = Integer.parseInt(args[1]);
+            } catch (NumberFormatException e) {
+                page = -1;
+            }
+            if (page < 1) {
+                send(sender, "invalid-page", "page", args[1]);
+                return;
+            }
+        }
+        BanService service = plugin.service();
+        List<Leaderboards.Entry> entries = Leaderboards.top(service.allStats(), category.get(), service.now(),
+                uuid -> service.activeBan(uuid).isPresent());
+        String name = categoryName(category.get());
+        if (entries.isEmpty()) {
+            send(sender, "top-empty", "category", name);
+            return;
+        }
+        int pages = Leaderboards.pages(entries.size(), PAGE_SIZE);
+        page = Math.min(page, pages);
+        send(sender, "top-header", "category", name, "page", String.valueOf(page), "pages", String.valueOf(pages));
+        for (Leaderboards.Entry entry : Leaderboards.page(entries, page, PAGE_SIZE)) {
+            send(sender, "top-entry", "rank", String.valueOf(entry.rank()), "player", entry.name(),
+                    "value", formatValue(category.get(), entry.value()));
+        }
+    }
+
+    /** The category's display name (messages top-name-*). */
+    private String categoryName(Leaderboards.Category category) {
+        return plugin.text().plain(plugin.messages().get("top-name-" + category.key()), Map.of());
+    }
+
+    /** A top-list value for players: a duration for survival, a number otherwise. */
+    public static String formatValue(Leaderboards.Category category, long value) {
+        return category == Leaderboards.Category.SURVIVAL ? DurationFormatter.format(value) : String.valueOf(value);
+    }
+
     static String status(HistoryEntry entry, long now) {
         Ban ban = entry.ban();
         if (entry.isOpen()) {
@@ -687,6 +818,9 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             case "revive" -> index == 0 ? names(current, false, false, true) : List.of();
             case "display" -> index == 0 ? startingWith(DISPLAYS, current)
                     : index == 1 ? startingWith(List.of("on", "off"), current) : List.of();
+            case "stats" -> index == 0 && sender.hasPermission(STATS_OTHERS_PERMISSION)
+                    ? names(current, true, true, false) : List.of();
+            case "top" -> index == 0 ? startingWith(TOP_CATEGORIES, current) : List.of();
             case "reviveitem" -> index == 0 ? names(current, true, false, false)
                     : index == 1 ? startingWith(List.of("1", "16", "64"), current) : List.of();
             default -> List.of();

@@ -135,6 +135,40 @@ lives-disabled: "<yellow>Lives are switched off (lives.enabled in config.yml)."
 invalid-number: "<red>'<amount>' is not a whole number."
 # Player data cannot be changed before the ban database has been read.
 not-loaded: "<red>The ban database has not been read yet; try again in a moment."
+# ---------------------------------------------------------------- statistics
+
+# A player's status, used by /hardcoreban stats and the %hardcoreban_status% placeholder.
+status-alive: "alive"
+status-banned: "banned"
+status-spectator: "spectator"
+# <player>
+stats-none: "<yellow><player> has no hardcore statistics yet."
+# <player>
+stats-header: "<gold>Hardcore statistics of <white><player></white>:"
+# <status>: alive, banned or spectator, with the time left
+stats-status: "<yellow>Status: <white><status>"
+# <lives>, <max>
+stats-lives: "<yellow>Lives: <white><lives></white> of <max>"
+# <deaths>, <bans>, <level>: escalation ban level
+stats-counts: "<yellow>Deaths: <white><deaths></white>, bans: <white><bans></white>, ban level: <white><level>"
+# <current>: the life in progress, <longest>: the longest life
+stats-survival: "<yellow>Current life: <white><current></white>, longest life: <white><longest>"
+# <cause>, <ago>: how long ago
+stats-last-death: "<yellow>Last death: <white><cause></white> <gray>(<ago> ago)"
+stats-lives-header: "<gold>Recent deaths, newest first:"
+# <date>, <survived>: how long that life lasted, <cause>
+stats-life-entry: "<yellow> - <gray><date></gray> after <white><survived></white>: <cause>"
+# Names of the top lists. <category> in the top-* messages.
+top-name-deaths: "deaths"
+top-name-survival: "longest lives"
+top-name-bans: "bans"
+# <category>, <page>, <pages>
+top-header: "<gold>Top <category> <gray>(page <page>/<pages>)"
+# <rank>, <player>, <value>
+top-entry: "<yellow><rank>. <white><player></white>: <value>"
+# <category>
+top-empty: "<yellow>No <category> to show yet."
+
 # <version>, <platform>
 info-header: "<gold>HardcoreBan <version> <gray>on <platform>"
 # <storage>, <state>

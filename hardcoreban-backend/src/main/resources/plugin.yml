@@ -25,6 +25,9 @@ permissions:
       hardcoreban.revive: true
       hardcoreban.reviveitem: true
       hardcoreban.display: true
+      hardcoreban.stats: true
+      hardcoreban.stats.others: true
+      hardcoreban.top: true
       hardcoreban.reload: true
       hardcoreban.info: true
   hardcoreban.ban:
@@ -56,6 +59,15 @@ permissions:
     default: op
   hardcoreban.display:
     description: /hardcoreban display (switch your own action bar or boss bar off and on)
+    default: true
+  hardcoreban.stats:
+    description: /hardcoreban stats (your own statistics)
+    default: true
+  hardcoreban.stats.others:
+    description: /hardcoreban stats <player> (anyone's statistics)
+    default: op
+  hardcoreban.top:
+    description: /hardcoreban top (top lists)
     default: true
   hardcoreban.reload:
     description: /hardcoreban reload

@@ -153,6 +153,8 @@ class HardcoreBanCommandTest extends PluginTestSupport {
         join("Alice");
         console("hcb ban Alice 1h first");
         console("hcb unban Alice oops");
+        // Bans are identified by player and creation time: keep the two apart.
+        sleep(5);
         console("hcb ban Alice 2h second");
         awaitSaved();
         consoleLines();
@@ -228,7 +230,10 @@ class HardcoreBanCommandTest extends PluginTestSupport {
         PlayerMock alice = join("Alice");
         alice.addAttachment(plugin, "hardcoreban.list", true);
         alice.performCommand("hcb");
-        assertEquals(List.of("HardcoreBan 2.0.0", "/hcb list [page] - List active hardcore bans"), lines(alice));
+        assertEquals(List.of("HardcoreBan 2.0.0", "/hcb list [page] - List active hardcore bans",
+                "/hcb stats [player] - Show hardcore statistics",
+                "/hcb top <deaths|survival|bans> [page] - Show the top players"), lines(alice),
+                "stats and top are for everyone");
     }
 
     @Test
@@ -253,7 +258,15 @@ class HardcoreBanCommandTest extends PluginTestSupport {
         assertEquals(List.of("1"), command.complete(server.getConsoleSender(), new String[] {"list", ""}));
 
         PlayerMock nobody = join("Nobody");
-        assertEquals(List.of("help"), command.complete(nobody, new String[] {""}));
+        assertEquals(List.of("help", "stats", "top"), command.complete(nobody, new String[] {""}));
         assertEquals(List.of(), command.complete(nobody, new String[] {"ban", ""}));
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }
