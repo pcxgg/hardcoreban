@@ -42,9 +42,9 @@ test('a death in the hardcore world: spectator, kick, refused at login, admin un
 
 test('a death ban runs out on its own', async ({ player, server }) => {
     await player.setGameMode('survival');
-    const diedAt = Date.now();
     const kicked = waitForKick(player, KICK_DELAY_MS + 15_000);
-    await kill(server, player);
+    // The ban runs from the death, which kill() may only land after several attempts.
+    const diedAt = await kill(server, player);
     await kicked;
 
     await expect(await expectJoinRefused(player)).toContain('still banned from hardcore mode');

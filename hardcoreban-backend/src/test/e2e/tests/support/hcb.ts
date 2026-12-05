@@ -56,11 +56,21 @@ export async function expectNotKicked(player: PlayerWrapper, ms: number): Promis
  * Kills the player with the vanilla /kill (a death in whatever world they are in). A player
  * whose client has not reported itself loaded yet (just joined, or just changed dimension)
  * cannot be damaged, so the kill is repeated until the client sees its death.
+ *
+ * Resolves with the time (Date.now()) at which the client saw the death. That is when the death
+ * actually landed, which can be seconds after the first /kill; the server's own death time is a
+ * little earlier still, so timing a ban from this value never cuts it short.
  */
-export async function kill(server: ServerWrapper, player: PlayerWrapper): Promise<void> {
+export async function kill(server: ServerWrapper, player: PlayerWrapper): Promise<number> {
     const bot = player.bot;
     let died = false;
-    const onDeath = () => { died = true; };
+    let diedAt = 0;
+    const onDeath = () => {
+        if (!died) {
+            died = true;
+            diedAt = Date.now();
+        }
+    };
     bot.on('death', onDeath);
     try {
         for (let attempt = 0; attempt < 10 && !died; attempt++) {
@@ -75,6 +85,7 @@ export async function kill(server: ServerWrapper, player: PlayerWrapper): Promis
     if (!died) {
         throw new Error(`${player.username} did not die from /kill`);
     }
+    return diedAt;
 }
 
 /** Sends the player to the Nether's roof-free middle, above the lava sea. */
