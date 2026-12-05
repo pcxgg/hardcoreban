@@ -230,6 +230,29 @@ webhooks:
     description: "The {duration} ban of **{player}** has ended."
     color: "#3498DB"
 
+# Console commands run on ban events, for example to change a permission group or to give a
+# reward. Each entry is one command, without a leading slash. Placeholders: {player}, {uuid};
+# for bans and revives also {duration} ("1d 2h"), {duration_compact} ("1d2h"), {time} (left),
+# {reason}, {by}, {source}, {level}, {cause}, {world}; for lives {lives} (left), {max}, {cause}, {world}.
+# Values are cleaned before they are put in: only letters, digits, spaces and _ . - , : ! ?
+# remain, so a name or a reason can never add a command. Put {reason} last.
+command-hooks:
+  # After any ban (a death, or /hardcoreban ban).
+  on-ban: []
+  # When a player is back in the game for the first time after a ban ended.
+  on-return: []
+  # After a player was revived.
+  on-revive: []
+  # After a death cost a life (lives.enabled), the last one too.
+  on-life-lost: []
+  # Run these commands INSTEAD of a HardcoreBan ban when a death would ban, for example to use
+  # another ban plugin. Lives, ban levels and statistics are still counted; HardcoreBan then
+  # neither kicks the player nor keeps them out.
+  replace-ban:
+    enabled: false
+    commands:
+      - "tempban {player} {duration_compact} Died in hardcore mode"
+
 # What to do while the ban list cannot be read (database down since startup):
 # true refuses every login with a "try again later" message, false lets everyone in.
 # Bans already loaded are always enforced, and a ban that cannot be saved is kept in memory

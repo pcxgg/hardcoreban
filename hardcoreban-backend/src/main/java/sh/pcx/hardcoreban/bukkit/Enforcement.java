@@ -1,5 +1,6 @@
 package sh.pcx.hardcoreban.bukkit;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -44,9 +45,11 @@ public final class Enforcement implements BanService.Listener {
     private final HardcoreBanPlugin plugin;
     /** Players who lost a life (not their last) and have not respawned yet. */
     private final Set<UUID> respawnRestore = ConcurrentHashMap.newKeySet();
+    private final CommandHooks hooks;
 
     Enforcement(HardcoreBanPlugin plugin) {
         this.plugin = plugin;
+        this.hooks = new CommandHooks(plugin);
     }
 
     private BanService service() {
@@ -138,6 +141,7 @@ public final class Enforcement implements BanService.Listener {
         plugin.log().info(player.getName() + (combatLog ? " left while in combat in " : " died in ") + world
                 + " (" + death.cause() + ") and has " + outcome.livesLeft() + " lives left");
         recordDeath(player, death, combatLog, outcome, before, now);
+        lifeLostHook(player, death, outcome.livesLeft(), rank, world);
         if (plugin.settings().effects().lightningOnLifeLost()) {
             strikeLightning(player);
         }
@@ -166,6 +170,11 @@ public final class Enforcement implements BanService.Listener {
 
         if (outcome.livesLeft() == 0) {
             Bukkit.getPluginManager().callEvent(new PlayerHardcoreLifeLostEvent(player, 0, true, combatLog));
+            lifeLostHook(player, death, 0, rankOf(player), world);
+        }
+        if (settings.commandHooks().replaceBan()) {
+            replaceBan(player, death, combatLog, outcome, proposed, now, world, known);
+            return;
         }
         Optional<Ban> issued = issue(player, proposed);
         if (issued.isEmpty()) {
@@ -219,6 +228,42 @@ public final class Enforcement implements BanService.Listener {
         // connected, and the player must be kicked either way.
         Runnable kick = () -> kickAfterDeath(player);
         plugin.scheduler().runForEntityLater(player, kick, kick, delay);
+    }
+
+    /**
+     * command-hooks.replace-ban: the death is counted as a ban (lives, ban level, statistics)
+     * but the configured commands are run in place of a HardcoreBan ban. Nobody is kicked or
+     * put into spectator by this plugin. Player's thread.
+     */
+    private void replaceBan(Player player, DeathCauses.Death death, boolean combatLog, DeathRules.Outcome outcome,
+                            Ban proposed, long now, String world, boolean known) {
+        BanService service = service();
+        hooks.run("replace-ban", plugin.settings().commandHooks().replaceCommands(), banValues(proposed, null, null));
+        plugin.log().info(player.getName() + (combatLog ? " left while in combat in " : " died in ") + world
+                + " (" + death.cause() + "); the ban was replaced by the command-hooks.replace-ban commands");
+        if (known) {
+            PlayerStats before = service.stats(player.getUniqueId()).orElse(null);
+            service.updateStats(player.getUniqueId(), player.getName(), current -> outcome.stats());
+            recordDeath(player, death, combatLog, outcome, before, now);
+        }
+        if (plugin.settings().effects().lightningOnBan()) {
+            strikeLightning(player);
+        }
+    }
+
+    /** command-hooks.on-life-lost. */
+    private void lifeLostHook(Player player, DeathCauses.Death death, int livesLeft, RankSettings rank, String world) {
+        List<String> commands = plugin.settings().commandHooks().onLifeLost();
+        if (commands.isEmpty()) {
+            return;
+        }
+        hooks.run("on-life-lost", commands, Messages.placeholders(
+                "player", player.getName(),
+                "uuid", player.getUniqueId().toString(),
+                "lives", String.valueOf(livesLeft),
+                "max", String.valueOf(DeathRules.maxLives(plugin.settings().lives(), rank)),
+                "cause", causeName(death.cause()),
+                "world", world));
     }
 
     /**
@@ -365,6 +410,7 @@ public final class Enforcement implements BanService.Listener {
             service.updateStats(ban.uuid(), ban.name(), stats -> stats.withReturnPending(true));
         }
         webhook(WebhookSettings.Event.BAN, ban, ban.bannedBy(), ban.reason());
+        hooks.run("on-ban", plugin.settings().commandHooks().onBan(), banValues(ban, ban.bannedBy(), ban.reason()));
         return Optional.of(ban);
     }
 
@@ -409,6 +455,7 @@ public final class Enforcement implements BanService.Listener {
         }
         plugin.log().info(reviverName + " revived " + ban.name() + (itemUsed ? " with a revive item" : "")
                 + (reason == null ? "" : " (" + reason + ")"));
+        hooks.run("on-revive", plugin.settings().commandHooks().onRevive(), banValues(ban, reviverName, reason));
         Player player = Bukkit.getPlayer(ban.uuid());
         if (player != null) {
             plugin.scheduler().runForEntity(player, () -> plugin.text().send(player,
@@ -488,6 +535,8 @@ public final class Enforcement implements BanService.Listener {
         long now = service.now();
         service.updateStats(uuid, player.getName(), s -> s.withReturnPending(false).withLifeStartedAt(now));
         plugin.log().debug(player.getName() + " returned after a hardcore ban");
+        hooks.run("on-return", plugin.settings().commandHooks().onReturn(), Messages.placeholders(
+                "player", player.getName(), "uuid", uuid.toString()));
     }
 
     /** Whether the player has an active ban served as a spectator. Any thread. */
@@ -689,18 +738,28 @@ public final class Enforcement implements BanService.Listener {
         if (!plugin.settings().webhooks().sends(event)) {
             return;
         }
+        plugin.webhook().send(plugin.settings().webhooks(), event, banValues(ban, by, reason));
+    }
+
+    /**
+     * Values for webhook and command-hook placeholders: player, uuid, duration (and
+     * duration_compact, "1d2h" instead of "1d 2h"), time (left),
+     * reason, by, source, level, cause, world.
+     */
+    private Map<String, String> banValues(Ban ban, String by, String reason) {
         DeathInfo death = ban.death();
-        plugin.webhook().send(plugin.settings().webhooks(), event, Messages.placeholders(
+        return Messages.placeholders(
                 "player", ban.name(),
                 "uuid", ban.uuid().toString(),
                 "duration", DurationFormatter.format(ban.durationMillis()),
+                "duration_compact", DurationFormatter.compact(ban.durationMillis()),
                 "time", DurationFormatter.format(ban.remainingMillis(service().now())),
                 "reason", reason == null || reason.isBlank() ? "-" : reason,
                 "by", by == null ? "-" : by,
                 "source", describe(ban),
                 "level", String.valueOf(ban.banLevel()),
                 "cause", death == null ? "-" : causeName(death.cause()),
-                "world", death == null ? "-" : death.world()));
+                "world", death == null ? "-" : death.world());
     }
 
     /** "alive", "banned" or "spectator" (messages status-*), for stats and placeholders. */
