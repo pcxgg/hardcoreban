@@ -135,6 +135,33 @@ lives-disabled: "<yellow>Lives are switched off (lives.enabled in config.yml)."
 invalid-number: "<red>'<amount>' is not a whole number."
 # Player data cannot be changed before the ban database has been read.
 not-loaded: "<red>The ban database has not been read yet; try again in a moment."
+# ---------------------------------------------------------------- ban menu (/hardcoreban gui)
+
+# Menu titles take colours but no hover or click events. <count>, <page>, <pages>
+gui-title: "<dark_red>Hardcore bans <dark_gray>(<page>/<pages>)"
+# <player>
+gui-ban-title: "<dark_red>Ban of <player>"
+# Name and lore of a ban's head. Lore lines are separated by <newline>.
+# <player>, <time>: time left, <duration>: ban length, <source>, <by>, <reason>
+gui-ban-name: "<yellow><player>"
+gui-ban-lore: "<gray>Time left: <white><time><newline><gray>Source: <white><source><newline><gray>Banned by: <white><by><newline><gray>Reason: <white><reason><newline><yellow>Click for actions"
+gui-ban-details: "<gray>Time left: <white><time><newline><gray>Length: <white><duration><newline><gray>Source: <white><source><newline><gray>Banned by: <white><by><newline><gray>Reason: <white><reason>"
+gui-empty: "<green>Nobody is banned"
+gui-previous: "<yellow>Previous page"
+gui-next: "<yellow>Next page"
+gui-close: "<red>Close"
+gui-back: "<yellow>Back to the list"
+gui-pardon: "<green>Pardon"
+gui-pardon-lore: "<gray>Lift the ban now"
+# <step>: how much one click changes
+gui-extend: "<red>Extend by <step>"
+gui-shorten: "<green>Shorten by <step>"
+gui-history: "<yellow>Show the history"
+# <player>
+gui-ban-changed: "<yellow>The ban of <player> has ended or changed in the meantime."
+# <player>, <time>: time left now
+gui-expiry-changed: "<green>The ban of <white><player></white> now ends in <time>."
+
 # ---------------------------------------------------------------- statistics
 
 # A player's status, used by /hardcoreban stats and the %hardcoreban_status% placeholder.

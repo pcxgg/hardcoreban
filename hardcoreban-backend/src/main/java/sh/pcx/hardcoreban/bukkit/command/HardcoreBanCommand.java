@@ -25,6 +25,7 @@ import sh.pcx.hardcoreban.bukkit.Enforcement;
 import sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin;
 import sh.pcx.hardcoreban.bukkit.bedrock.Bedrock;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
+import sh.pcx.hardcoreban.bukkit.gui.AdminGui;
 import sh.pcx.hardcoreban.bukkit.platform.AsyncCompleter;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
@@ -102,6 +103,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                         "Revive a banned player", this::revive),
                 new Subcommand("reviveitem", List.of(), "hardcoreban.reviveitem", "<player> [amount]",
                         "Give a player revive items", this::reviveItem),
+                new Subcommand("gui", List.of("menu"), AdminGui.PERMISSION, "[page]",
+                        "Open the menu of active bans", this::gui),
                 new Subcommand("stats", List.of(), STATS_PERMISSION, "[player]",
                         "Show hardcore statistics", this::stats),
                 new Subcommand("top", List.of(), "hardcoreban.top", "<deaths|survival|bans> [page]",
@@ -533,6 +536,26 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         plugin.displays().refreshSoon(player);
     }
 
+    private void gui(CommandSender sender, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            send(sender, "players-only");
+            return;
+        }
+        int page = 1;
+        if (args.length > 0) {
+            try {
+                page = Integer.parseInt(args[0]);
+            } catch (NumberFormatException e) {
+                page = -1;
+            }
+            if (page < 1) {
+                send(sender, "invalid-page", "page", args[0]);
+                return;
+            }
+        }
+        plugin.adminGui().open(player, page);
+    }
+
     public static final String STATS_PERMISSION = "hardcoreban.stats";
     public static final String STATS_OTHERS_PERMISSION = "hardcoreban.stats.others";
     static final int RECENT_LIVES = 5;
@@ -854,7 +877,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                     : index == 1 ? startingWith(DURATIONS, current) : List.of();
             case "unban" -> index == 0 ? names(current, false, false, true) : List.of();
             case "check", "history" -> index == 0 ? names(current, true, true, false) : List.of();
-            case "list" -> index == 0 ? pageNumbers(current) : List.of();
+            case "list", "gui" -> index == 0 ? pageNumbers(current) : List.of();
             case "lives" -> index == 0 ? names(current, true, true, false)
                     : index == 1 ? startingWith(LIVES_ACTIONS, current) : List.of();
             case "revive" -> index == 0 ? names(current, false, false, true) : List.of();

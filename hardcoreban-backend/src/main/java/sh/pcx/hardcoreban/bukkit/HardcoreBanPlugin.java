@@ -16,6 +16,7 @@ import sh.pcx.hardcoreban.bukkit.bedrock.Bedrock;
 import sh.pcx.hardcoreban.bukkit.command.HardcoreBanCommand;
 import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
+import sh.pcx.hardcoreban.bukkit.gui.AdminGui;
 import sh.pcx.hardcoreban.bukkit.listener.CombatListener;
 import sh.pcx.hardcoreban.bukkit.listener.PlayerListener;
 import sh.pcx.hardcoreban.bukkit.listener.ReviveItemListener;
@@ -65,6 +66,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private final CombatTracker combat = new CombatTracker(System::currentTimeMillis);
     private DiscordWebhook webhook;
     private volatile Bedrock bedrock = Bedrock.NONE;
+    private AdminGui adminGui;
 
     @Override
     public void onEnable() {
@@ -116,6 +118,8 @@ public class HardcoreBanPlugin extends JavaPlugin {
         displays = new Displays(this);
         displays.startForOnlinePlayers();
         getServer().getPluginManager().registerEvents(new CombatListener(this, enforcement, combat), this);
+        adminGui = new AdminGui(this);
+        getServer().getPluginManager().registerEvents(adminGui, this);
         HardcoreBanCommand command = new HardcoreBanCommand(this);
         PluginCommand pluginCommand = Objects.requireNonNull(getCommand("hardcoreban"), "plugin.yml command");
         pluginCommand.setExecutor(command);
@@ -237,6 +241,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /** The revive item and its recipe. */
     public ReviveItems reviveItems() {
         return reviveItems;
+    }
+
+    /** The /hardcoreban gui menus. */
+    public AdminGui adminGui() {
+        return adminGui;
     }
 
     /** Bedrock players through Floodgate; {@link Bedrock#NONE} without it. Any thread. */

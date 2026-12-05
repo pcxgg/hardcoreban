@@ -135,6 +135,11 @@ final class SpigotText implements Text {
     }
 
     @Override
+    public String legacy(String template, Map<String, String> placeholders) {
+        return LEGACY.serialize(render(template, placeholders));
+    }
+
+    @Override
     public String plain(String template, Map<String, String> placeholders) {
         return PlainTextComponentSerializer.plainText().serialize(render(template, placeholders));
     }

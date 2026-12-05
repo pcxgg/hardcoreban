@@ -44,6 +44,12 @@ public interface Text {
     /** Sets an item's display name and lore lines (not italic unless the template says so). */
     void decorate(ItemMeta meta, String nameTemplate, List<String> loreTemplates, Map<String, String> placeholders);
 
+    /**
+     * The rendered message as a legacy string with section-sign colour codes (hex colours as
+     * {@code §x§r§r§g§g§b§b}); for inventory titles and PlaceholderAPI, which take strings.
+     */
+    String legacy(String template, Map<String, String> placeholders);
+
     /** The rendered message without formatting; for logs. */
     String plain(String template, Map<String, String> placeholders);
 

@@ -21,6 +21,7 @@ permissions:
       hardcoreban.unban: true
       hardcoreban.check: true
       hardcoreban.list: true
+      hardcoreban.gui: true
       hardcoreban.history: true
       hardcoreban.lives: true
       hardcoreban.revive: true
@@ -42,6 +43,9 @@ permissions:
     default: op
   hardcoreban.list:
     description: /hardcoreban list
+    default: op
+  hardcoreban.gui:
+    description: /hardcoreban gui (menu of active bans; its buttons also need unban, ban and history)
     default: op
   hardcoreban.history:
     description: /hardcoreban history

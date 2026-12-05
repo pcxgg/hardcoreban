@@ -30,6 +30,7 @@ import sh.pcx.hardcoreban.common.world.WorldMatcher;
  * @param effects        lightning and the lives prefix in the player list (off by default)
  * @param webhooks       Discord webhook messages (off by default)
  * @param commandHooks   console commands on ban events (none by default)
+ * @param adminGui       the /hardcoreban gui menu
  */
 public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
                             int kickDelayTicks, String resetGameMode, boolean failClosed,
@@ -38,7 +39,8 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                             List<RankSettings> ranks, long gracePeriodMs, DeathCauseFilter deathCauses,
                             CombatLogSettings combatLog, SpectatorSettings spectatorMode,
                             ReviveSettings revive, DisplaySettings displays, EffectsSettings effects,
-                            WebhookSettings webhooks, CommandHookSettings commandHooks) {
+                            WebhookSettings webhooks, CommandHookSettings commandHooks,
+                            AdminGuiSettings adminGui) {
 
     /** Current {@code config-version}. 1.1.x files have none. */
     public static final int CONFIG_VERSION = 2;
@@ -88,6 +90,7 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                 DisplaySettings.read(reader),
                 EffectsSettings.read(reader),
                 WebhookSettings.read(reader),
-                CommandHookSettings.read(reader));
+                CommandHookSettings.read(reader),
+                AdminGuiSettings.read(reader));
     }
 }
