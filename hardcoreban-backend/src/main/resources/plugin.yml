@@ -6,6 +6,11 @@ folia-supported: true
 description: Temporarily bans players when they die in hardcore mode
 authors: [Reset64]
 website: https://github.com/pcxgg/HardcoreBan
+commands:
+  hardcoreban:
+    description: HardcoreBan commands
+    usage: /<command> help
+    aliases: [hcb, hcban]
 permissions:
   hardcoreban.admin:
     description: Every HardcoreBan command

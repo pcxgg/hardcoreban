@@ -5,8 +5,11 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.logging.Level;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
+import sh.pcx.hardcoreban.bukkit.command.HardcoreBanCommand;
 import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
 import sh.pcx.hardcoreban.bukkit.listener.PlayerListener;
@@ -91,6 +94,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
         storageThread.startMaintenance(service, 1000);
 
         getServer().getPluginManager().registerEvents(new PlayerListener(this, enforcement), this);
+        HardcoreBanCommand command = new HardcoreBanCommand(this);
+        PluginCommand pluginCommand = Objects.requireNonNull(getCommand("hardcoreban"), "plugin.yml command");
+        pluginCommand.setExecutor(command);
+        pluginCommand.setTabCompleter(command);
+        platform.enableAsyncCompletion(this, command, HardcoreBanCommand.LABELS);
 
         getLogger().info("HardcoreBan " + getDescription().getVersion() + " enabled on "
                 + platform.type().displayName() + ", storage: " + storage.describe());

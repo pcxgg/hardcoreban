@@ -1,0 +1,491 @@
+package sh.pcx.hardcoreban.bukkit.command;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
+import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
+import sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin;
+import sh.pcx.hardcoreban.bukkit.config.Messages;
+import sh.pcx.hardcoreban.bukkit.platform.AsyncCompleter;
+import sh.pcx.hardcoreban.common.model.Ban;
+import sh.pcx.hardcoreban.common.model.BanSource;
+import sh.pcx.hardcoreban.common.model.HistoryEntry;
+import sh.pcx.hardcoreban.common.model.KnownPlayer;
+import sh.pcx.hardcoreban.common.service.BanService;
+import sh.pcx.hardcoreban.common.time.BanDuration;
+import sh.pcx.hardcoreban.common.time.DurationFormatter;
+import sh.pcx.hardcoreban.common.time.DurationParser;
+
+/**
+ * {@code /hardcoreban} (aliases {@code /hcb}, {@code /hcban}): one command tree for every
+ * platform. Executed through Bukkit's CommandExecutor on all three; tab completion through the
+ * TabCompleter, or Paper's AsyncTabCompleteEvent where available ({@link #complete} only reads
+ * the ban cache and the online player list, so it is safe on any thread).
+ *
+ * <p>Player names are resolved from the online players, then the ban cache, then the
+ * database (asynchronously). {@code Bukkit.getOfflinePlayer(String)}, which can block on a
+ * web lookup, is never used.
+ */
+public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, AsyncCompleter {
+
+    /** Command name and aliases, as declared in plugin.yml. */
+    public static final Set<String> LABELS = Set.of("hardcoreban", "hcb", "hcban");
+
+    static final int PAGE_SIZE = 10;
+    static final int HISTORY_LIMIT = 10;
+    private static final int MAX_COMPLETIONS = 50;
+    private static final List<String> DURATIONS = List.of("30m", "1h", "12h", "1d", "7d", "30d", "permanent");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    @FunctionalInterface
+    private interface Handler {
+        /** @param args the arguments after the subcommand */
+        void run(CommandSender sender, String label, String[] args);
+    }
+
+    private record Subcommand(String name, List<String> aliases, String permission, String syntax,
+                              String description, Handler handler) {
+
+        boolean matches(String word) {
+            return name.equals(word) || aliases.contains(word);
+        }
+
+        String usage(String label) {
+            return "/" + label + " " + name + (syntax.isEmpty() ? "" : " " + syntax);
+        }
+    }
+
+    private final HardcoreBanPlugin plugin;
+    private final List<Subcommand> subcommands;
+
+    public HardcoreBanCommand(HardcoreBanPlugin plugin) {
+        this.plugin = plugin;
+        this.subcommands = List.of(
+                new Subcommand("ban", List.of(), "hardcoreban.ban", "<player> <duration> [reason]",
+                        "Hardcore-ban a player", this::ban),
+                new Subcommand("unban", List.of("pardon", "reset"), "hardcoreban.unban", "<player> [reason]",
+                        "Lift a player's hardcore ban", this::unban),
+                new Subcommand("check", List.of(), "hardcoreban.check", "[player]",
+                        "Show whether a player is banned", this::check),
+                new Subcommand("list", List.of(), "hardcoreban.list", "[page]",
+                        "List active hardcore bans", this::list),
+                new Subcommand("history", List.of(), "hardcoreban.history", "<player>",
+                        "Show a player's past bans", this::history),
+                new Subcommand("reload", List.of(), "hardcoreban.reload", "",
+                        "Reload config.yml and messages.yml", this::reload),
+                new Subcommand("info", List.of(), "hardcoreban.info", "",
+                        "Show version, platform and database status", this::info));
+    }
+
+    // ------------------------------------------------------------------ dispatch
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
+            help(sender, label);
+            return true;
+        }
+        Subcommand sub = find(args[0]);
+        if (sub == null) {
+            send(sender, "unknown-subcommand", "label", label);
+            return true;
+        }
+        if (!sender.hasPermission(sub.permission())) {
+            send(sender, "no-permission");
+            return true;
+        }
+        sub.handler().run(sender, label, Arrays.copyOfRange(args, 1, args.length));
+        return true;
+    }
+
+    private Subcommand find(String word) {
+        String lower = word.toLowerCase(Locale.ROOT);
+        for (Subcommand sub : subcommands) {
+            if (sub.matches(lower)) {
+                return sub;
+            }
+        }
+        return null;
+    }
+
+    private void help(CommandSender sender, String label) {
+        send(sender, "help-header", "version", plugin.getDescription().getVersion());
+        for (Subcommand sub : subcommands) {
+            if (sender.hasPermission(sub.permission())) {
+                send(sender, "help-entry", "usage", sub.usage(label), "description", sub.description());
+            }
+        }
+    }
+
+    private void usage(CommandSender sender, String label, String subcommand) {
+        send(sender, "usage", "usage", find(subcommand).usage(label));
+    }
+
+    // ------------------------------------------------------------------ subcommands
+
+    private void ban(CommandSender sender, String label, String[] args) {
+        if (args.length < 2) {
+            usage(sender, label, "ban");
+            return;
+        }
+        BanDuration duration;
+        try {
+            duration = DurationParser.parse(args[1]);
+        } catch (IllegalArgumentException e) {
+            send(sender, "invalid-duration", "error", e.getMessage());
+            return;
+        }
+        String reason = args.length > 2 ? String.join(" ", Arrays.copyOfRange(args, 2, args.length)) : null;
+        lookup(sender, args[0], target -> {
+            long now = plugin.service().now();
+            Player online = Bukkit.getPlayer(target.uuid());
+            Ban proposed = Ban.simple(target.uuid(), target.name(), now, duration.expiryFrom(now), BanSource.ADMIN,
+                    reason, sender.getName());
+            Optional<Ban> issued = plugin.enforcement().issue(online, proposed);
+            if (issued.isEmpty()) {
+                send(sender, "ban-cancelled", "player", target.name());
+                return;
+            }
+            Ban ban = issued.get();
+            String length = DurationFormatter.format(ban.durationMillis());
+            send(sender, "banned", "player", ban.name(), "time", length);
+            plugin.log().info(sender.getName() + " hardcore-banned " + ban.name() + " for " + length
+                    + (reason == null ? "" : " (" + reason + ")"));
+            if (online != null) {
+                plugin.enforcement().kickForAdminBan(online, ban);
+            }
+        });
+    }
+
+    private void unban(CommandSender sender, String label, String[] args) {
+        if (args.length < 1) {
+            usage(sender, label, "unban");
+            return;
+        }
+        String reason = args.length > 1 ? String.join(" ", Arrays.copyOfRange(args, 1, args.length)) : null;
+        lookup(sender, args[0], target -> {
+            Optional<Ban> lifted = plugin.enforcement().pardon(target.uuid(), sender.getName(), reason);
+            if (lifted.isEmpty()) {
+                send(sender, "not-banned", "player", target.name());
+                return;
+            }
+            send(sender, "unbanned", "player", lifted.get().name());
+            plugin.log().info(sender.getName() + " lifted the hardcore ban of " + lifted.get().name()
+                    + (reason == null ? "" : " (" + reason + ")"));
+        });
+    }
+
+    private void check(CommandSender sender, String label, String[] args) {
+        Consumer<KnownPlayer> show = target -> {
+            Optional<Ban> ban = plugin.service().activeBan(target.uuid());
+            if (ban.isPresent() && ban.get().keepsOut()) {
+                Map<String, String> placeholders = new java.util.LinkedHashMap<>(
+                        plugin.enforcement().banPlaceholders(ban.get()));
+                placeholders.put("player", ban.get().name());
+                plugin.text().send(sender, plugin.messages().get("check-banned"), placeholders);
+            } else {
+                send(sender, "check-not-banned", "player", target.name());
+            }
+        };
+        if (args.length == 0) {
+            if (sender instanceof Player player) {
+                show.accept(new KnownPlayer(player.getUniqueId(), player.getName()));
+            } else {
+                usage(sender, label, "check");
+            }
+            return;
+        }
+        lookup(sender, args[0], show);
+    }
+
+    private void list(CommandSender sender, String label, String[] args) {
+        int page = 1;
+        if (args.length > 0) {
+            try {
+                page = Integer.parseInt(args[0]);
+            } catch (NumberFormatException e) {
+                page = -1;
+            }
+            if (page < 1) {
+                send(sender, "invalid-page", "page", args[0]);
+                return;
+            }
+        }
+        BanService service = plugin.service();
+        List<Ban> bans = service.activeBans().stream().filter(Ban::keepsOut).toList();
+        if (bans.isEmpty()) {
+            send(sender, "list-empty");
+            return;
+        }
+        int pages = (bans.size() + PAGE_SIZE - 1) / PAGE_SIZE;
+        page = Math.min(page, pages);
+        send(sender, "list-header", "count", String.valueOf(bans.size()), "page", String.valueOf(page),
+                "pages", String.valueOf(pages));
+        long now = service.now();
+        for (Ban ban : bans.subList((page - 1) * PAGE_SIZE, Math.min(bans.size(), page * PAGE_SIZE))) {
+            send(sender, "list-entry", "player", ban.name(), "time", DurationFormatter.format(ban.remainingMillis(now)),
+                    "source", sourceName(ban.source()));
+        }
+    }
+
+    private void history(CommandSender sender, String label, String[] args) {
+        if (args.length < 1) {
+            usage(sender, label, "history");
+            return;
+        }
+        lookup(sender, args[0], target -> whenDone(sender, plugin.service().history(target.uuid(), HISTORY_LIMIT),
+                entries -> {
+                    if (entries.isEmpty()) {
+                        send(sender, "history-empty", "player", target.name());
+                        return;
+                    }
+                    send(sender, "history-header", "player", target.name());
+                    long now = plugin.service().now();
+                    DateTimeFormatter date = DATE.withZone(ZoneId.systemDefault());
+                    for (HistoryEntry entry : entries) {
+                        Ban ban = entry.ban();
+                        send(sender, "history-entry",
+                                "date", date.format(Instant.ofEpochMilli(ban.createdAt())),
+                                "source", sourceName(ban.source()),
+                                "duration", DurationFormatter.format(ban.durationMillis()),
+                                "status", status(entry, now));
+                    }
+                }));
+    }
+
+    static String status(HistoryEntry entry, long now) {
+        Ban ban = entry.ban();
+        if (entry.isOpen()) {
+            return ban.isExpired(now) ? "expired"
+                    : "active, " + DurationFormatter.format(ban.remainingMillis(now)) + " left";
+        }
+        String by = entry.liftedBy() == null ? "" : " by " + entry.liftedBy();
+        String why = entry.liftReason() == null ? "" : " (" + entry.liftReason() + ")";
+        return switch (entry.liftType() == null ? sh.pcx.hardcoreban.common.model.LiftType.OTHER : entry.liftType()) {
+            case EXPIRED -> "expired";
+            case PARDONED -> "pardoned" + by + why;
+            case REVIVED -> "revived" + by + why;
+            case REPLACED -> "replaced by a newer ban";
+            case OTHER -> "removed" + by + why;
+        };
+    }
+
+    private void reload(CommandSender sender, String label, String[] args) {
+        HardcoreBanPlugin.ReloadResult result = plugin.reload();
+        if (result.error() != null) {
+            send(sender, "reload-failed", "error", result.error());
+            return;
+        }
+        send(sender, "reload-done");
+        for (String problem : result.problems()) {
+            send(sender, "reload-problem", "problem", problem);
+        }
+        if (result.storageChanged()) {
+            send(sender, "reload-storage-changed");
+        }
+    }
+
+    private void info(CommandSender sender, String label, String[] args) {
+        BanService.Status status = plugin.service().status();
+        send(sender, "info-header", "version", plugin.getDescription().getVersion(),
+                "platform", plugin.platform().type().displayName());
+        String state = !status.connected() ? "not connected"
+                : !status.loaded() ? "connected, ban list not loaded yet"
+                : status.healthy() ? "connected" : "connected, last operation failed";
+        send(sender, "info-storage", "storage", plugin.settings().storage().describe(), "state", state);
+        send(sender, "info-bans", "bans", String.valueOf(status.activeBans()),
+                "players", String.valueOf(status.knownPlayers()), "pending", String.valueOf(status.pendingWrites()));
+        if (status.clockOffsetMs() != 0) {
+            send(sender, "info-clock", "offset", status.clockOffsetMs() + " ms");
+        }
+        if (status.lastError() != null) {
+            send(sender, "info-error", "error", status.lastError());
+        }
+    }
+
+    // ------------------------------------------------------------------ player lookup
+
+    /**
+     * Resolves {@code name} and calls {@code then} on the sender's thread: online players and
+     * cached names right away, otherwise after an asynchronous database lookup.
+     */
+    private void lookup(CommandSender sender, String name, Consumer<KnownPlayer> then) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            then.accept(new KnownPlayer(online.getUniqueId(), online.getName()));
+            return;
+        }
+        UUID uuid = parseUuid(name);
+        if (uuid != null) {
+            String known = plugin.service().activeBan(uuid).map(Ban::name)
+                    .or(() -> plugin.service().stats(uuid).map(s -> s.name()))
+                    .orElse(name);
+            then.accept(new KnownPlayer(uuid, known));
+            return;
+        }
+        whenDone(sender, plugin.service().findPlayer(name), result -> {
+            if (result.isEmpty()) {
+                send(sender, "player-not-found", "player", name);
+            } else {
+                then.accept(result.get());
+            }
+        });
+    }
+
+    /**
+     * Runs {@code then} with the future's value on the sender's thread (immediately when the
+     * future is already complete); a failure is reported as a storage error.
+     */
+    private <T> void whenDone(CommandSender sender, CompletableFuture<T> future, Consumer<T> then) {
+        if (future.isDone()) {
+            deliver(sender, future, then);
+            return;
+        }
+        future.whenComplete((value, error) -> plugin.scheduler().runFor(sender, () -> deliver(sender, future, then)));
+    }
+
+    private <T> void deliver(CommandSender sender, CompletableFuture<T> future, Consumer<T> then) {
+        T value;
+        try {
+            value = future.join();
+        } catch (CompletionException | java.util.concurrent.CancellationException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            send(sender, "storage-error", "error", cause.getMessage() == null ? cause.toString() : cause.getMessage());
+            return;
+        }
+        then.accept(value);
+    }
+
+    private static UUID parseUuid(String text) {
+        if (text.length() != 36) {
+            return null;
+        }
+        try {
+            return UUID.fromString(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ tab completion
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        return complete(sender, args);
+    }
+
+    /** Thread-safe: reads only the ban cache and the online player list. */
+    @Override
+    public List<String> complete(CommandSender sender, String[] args) {
+        if (args.length <= 1) {
+            String prefix = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+            List<String> out = new ArrayList<>();
+            if ("help".startsWith(prefix)) {
+                out.add("help");
+            }
+            for (Subcommand sub : subcommands) {
+                if (sender.hasPermission(sub.permission())) {
+                    if (sub.name().startsWith(prefix)) {
+                        out.add(sub.name());
+                    }
+                    for (String alias : sub.aliases()) {
+                        if (!prefix.isEmpty() && alias.startsWith(prefix)) {
+                            out.add(alias);
+                        }
+                    }
+                }
+            }
+            return out;
+        }
+        Subcommand sub = find(args[0]);
+        if (sub == null || !sender.hasPermission(sub.permission())) {
+            return List.of();
+        }
+        String current = args[args.length - 1];
+        int index = args.length - 2;
+        return switch (sub.name()) {
+            case "ban" -> index == 0 ? names(current, true, true, false)
+                    : index == 1 ? startingWith(DURATIONS, current) : List.of();
+            case "unban" -> index == 0 ? names(current, false, false, true) : List.of();
+            case "check", "history" -> index == 0 ? names(current, true, true, false) : List.of();
+            case "list" -> index == 0 ? pageNumbers(current) : List.of();
+            default -> List.of();
+        };
+    }
+
+    private List<String> names(String prefix, boolean online, boolean known, boolean banned) {
+        String lower = prefix.toLowerCase(Locale.ROOT);
+        Set<String> out = new LinkedHashSet<>();
+        if (online) {
+            List<Player> players;
+            try {
+                players = List.copyOf(Bukkit.getOnlinePlayers());
+            } catch (java.util.ConcurrentModificationException e) {
+                // Completing off the main thread while someone joins; the cache still answers.
+                players = List.of();
+            }
+            for (Player player : players) {
+                if (player.getName().toLowerCase(Locale.ROOT).startsWith(lower)) {
+                    out.add(player.getName());
+                }
+            }
+        }
+        if (known) {
+            out.addAll(plugin.service().namesStartingWith(prefix, MAX_COMPLETIONS));
+        }
+        if (banned) {
+            for (Ban ban : plugin.service().activeBans()) {
+                if (ban.name().toLowerCase(Locale.ROOT).startsWith(lower)) {
+                    out.add(ban.name());
+                }
+            }
+        }
+        List<String> sorted = new ArrayList<>(out);
+        sorted.sort(String.CASE_INSENSITIVE_ORDER);
+        return sorted.size() > MAX_COMPLETIONS ? sorted.subList(0, MAX_COMPLETIONS) : sorted;
+    }
+
+    private List<String> pageNumbers(String prefix) {
+        long count = plugin.service().activeBans().stream().filter(Ban::keepsOut).count();
+        int pages = (int) Math.max(1, (count + PAGE_SIZE - 1) / PAGE_SIZE);
+        List<String> out = new ArrayList<>();
+        for (int i = 1; i <= pages && out.size() < MAX_COMPLETIONS; i++) {
+            if (String.valueOf(i).startsWith(prefix)) {
+                out.add(String.valueOf(i));
+            }
+        }
+        return out;
+    }
+
+    private static List<String> startingWith(List<String> options, String prefix) {
+        String lower = prefix.toLowerCase(Locale.ROOT);
+        return options.stream().filter(option -> option.startsWith(lower)).toList();
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private void send(CommandSender sender, String key, String... placeholders) {
+        plugin.text().send(sender, plugin.messages().get(key), Messages.placeholders(placeholders));
+    }
+
+    private static String sourceName(BanSource source) {
+        return source.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+    }
+}
