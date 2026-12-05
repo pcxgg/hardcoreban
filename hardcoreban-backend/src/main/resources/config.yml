@@ -1,0 +1,73 @@
+# HardcoreBan configuration.
+#
+# Changes take effect with /hardcoreban reload, except the storage section, which needs a
+# server restart. A value HardcoreBan cannot use is replaced by its default and reported in
+# the console (and by /hardcoreban reload).
+
+# The layout of this file. Do not change it.
+config-version: 2
+
+# How long a death in a hardcore world bans the player.
+# Examples: 30m, 12h, 7d, 1d12h, 2w, permanent. Units: s, m, h, d, w.
+ban-duration: "24h"
+
+worlds:
+  # Deaths in these worlds are banned (world names, not case-sensitive).
+  hardcore-worlds:
+    - "world"
+  # Also ban deaths in the Nether and End of each listed world (<world>_nether and
+  # <world>_the_end).
+  include-dimensions: true
+  # Ban deaths in every world; hardcore-worlds is then ignored.
+  affect-all-worlds: false
+
+death:
+  # Put the player into spectator mode between death and kick, so they can look around.
+  set-spectator: true
+  # Ticks from death to kick (20 ticks = 1 second).
+  kick-delay-ticks: 60
+
+# Game mode a player gets back when they return after their ban: SURVIVAL, ADVENTURE or
+# CREATIVE. Only players HardcoreBan itself put into spectator mode are changed; staff who
+# are in spectator mode are never touched.
+reset-gamemode: "SURVIVAL"
+
+# What to do while the ban list cannot be read (database down since startup):
+# true refuses every login with a "try again later" message, false lets everyone in.
+# Bans already loaded are always enforced, and a ban that cannot be saved is kept in memory
+# and on disk and retried until it is.
+fail-closed: true
+
+# Log extra detail about every decision.
+debug: false
+
+storage:
+  # sqlite: a file in this plugin's folder; nothing to set up.
+  # mysql: a MySQL or MariaDB server; required to enforce bans on a Velocity proxy as well.
+  type: "sqlite"
+  # Prefix of every table HardcoreBan creates (letters, digits, underscores).
+  table-prefix: "hardcoreban_"
+  # How often the ban list is re-read, to pick up bans made on other servers.
+  refresh-interval-seconds: 30
+  # Pause between attempts while the database is unreachable.
+  retry-interval-seconds: 10
+  sqlite:
+    # File name in the plugin folder, or an absolute path.
+    file: "bans.db"
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "minecraft"
+    username: "root"
+    password: ""
+    # Require an encrypted connection.
+    ssl: false
+    # Extra JDBC driver properties, for example:
+    #   properties:
+    #     serverTimezone: "UTC"
+    properties: {}
+  pool:
+    # Connections kept open to MySQL/MariaDB.
+    maximum-size: 2
+    # Milliseconds to wait for a connection before a query fails.
+    connection-timeout-ms: 5000

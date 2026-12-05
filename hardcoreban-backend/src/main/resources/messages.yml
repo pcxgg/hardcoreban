@@ -1,0 +1,84 @@
+# HardcoreBan messages, in MiniMessage format: https://docs.advntr.dev/minimessage/format
+#
+# Placeholders are written as tags, for example <time>. Their values are inserted as plain
+# text. A key missing here falls back to the built-in text, so you only need to keep the
+# messages you change. 1.1.x-style {time} placeholders are understood as well.
+
+# ---------------------------------------------------------------- players
+
+# Sent to a player who died in a hardcore world. <time>: ban length.
+death-ban: "<red>You died in hardcore mode! You are banned for <time>."
+
+# Kick screen after a hardcore death. <time>: time left.
+kick-message: "<red>You died in hardcore mode! You are banned for <time>."
+
+# Login refused while banned. <time>: time left, <reason>: ban reason (may be empty).
+join-banned: "<red>You are still banned from hardcore mode for <time>."
+
+# Sent when a player returns after their ban. <gamemode>: the game mode they got back.
+gamemode-reset: "<green>Your hardcore ban has expired. Your gamemode has been set to <gamemode>."
+
+# Kick screen for a ban issued with /hardcoreban ban. <time>, <reason>, <by>.
+admin-ban-kick: "<red>You have been banned from hardcore mode for <time>.<newline><gray>Reason: <reason>"
+
+# Login refused because the ban list cannot be read and fail-closed is on.
+database-unavailable: "<red>Hardcore bans cannot be checked right now. Please try again in a minute."
+
+# ---------------------------------------------------------------- commands
+
+no-permission: "<red>You don't have permission to do that."
+# <label>: the command as typed.
+unknown-subcommand: "<red>Unknown subcommand. Use <white>/<label> help</white> for a list."
+# <usage>: the correct syntax.
+usage: "<red>Usage: <white><usage>"
+# <version>
+help-header: "<gold>HardcoreBan <version>"
+# <usage>, <description>
+help-entry: "<yellow><usage> <gray>- <description>"
+# <player>: the name that was looked up.
+player-not-found: "<red>No player named <white><player></white> is online or has played while HardcoreBan was installed."
+# <error>: what is wrong with the duration.
+invalid-duration: "<red>Invalid duration: <error>"
+# <page>
+invalid-page: "<red>'<page>' is not a page number."
+# <error>
+storage-error: "<red>The ban database could not be read: <error>"
+# <player>, <time>
+banned: "<green>Banned <white><player></white> from hardcore mode for <time>."
+# <player>
+ban-cancelled: "<yellow>Another plugin cancelled the ban of <player>."
+# <player>
+unbanned: "<green>Lifted the hardcore ban of <white><player></white>."
+# <player>
+not-banned: "<yellow><player> is not banned."
+# <player>, <time>: time left, <source>: death or admin, <by>, <reason>
+check-banned: "<yellow><white><player></white> is banned for <white><time></white> more <gray>(<source>, by <by>)</gray>. Reason: <reason>"
+# <player>
+check-not-banned: "<green><player> is not banned."
+# <count>, <page>, <pages>
+list-header: "<gold>Hardcore bans: <count> <gray>(page <page>/<pages>)"
+# <player>, <time>: time left, <source>
+list-entry: "<yellow> - <white><player></white>: <time> left <gray>(<source>)"
+list-empty: "<yellow>Nobody is banned."
+# <player>
+history-header: "<gold>Ban history of <player>, newest first:"
+# <date>, <source>, <duration>, <status>
+history-entry: "<yellow> - <gray><date></gray> <white><source></white>, <duration>: <status>"
+# <player>
+history-empty: "<yellow><player> has never been banned."
+reload-done: "<green>HardcoreBan reloaded."
+# <problem>
+reload-problem: "<yellow>Config: <problem>"
+reload-storage-changed: "<yellow>The storage settings changed; they take effect after a server restart."
+# <error>
+reload-failed: "<red>Reload failed, the previous settings stay active: <error>"
+# <version>, <platform>
+info-header: "<gold>HardcoreBan <version> <gray>on <platform>"
+# <storage>, <state>
+info-storage: "<yellow>Storage: <white><storage></white> <gray>(<state>)"
+# <bans>, <pending>, <players>
+info-bans: "<yellow>Active bans: <white><bans></white>, known players: <white><players></white>, unsaved changes: <white><pending>"
+# <offset>: difference between this server's clock and the database's
+info-clock: "<yellow>Database clock offset: <white><offset></white>"
+# <error>
+info-error: "<red>Last database error: <error>"
