@@ -241,6 +241,46 @@ class BanServiceTest {
         assertTrue(service.unban(ALICE, LiftType.PARDONED, "Admin", null).isEmpty());
         drain();
         assertEquals(List.of("Alice:EXPIRED:null"), storage.lifts);
+        assertEquals(List.of("lifted Alice EXPIRED"), events);
+    }
+
+    /**
+     * A pardon in the gap between a ban running out and the sweep must not swallow the expiry:
+     * the listener (unban event, expiry webhook, spectator restore) hears about it exactly once.
+     */
+    @Test
+    void anUnbanInTheExpiryGapStillReportsTheExpiryOnce() {
+        BanService service = started();
+        service.ban(ban(ALICE, "Alice", 10_000));
+        drain();
+        advance(10_000);
+        assertTrue(service.unban(ALICE, LiftType.PARDONED, "Admin", null).isEmpty());
+        assertTrue(service.unban(ALICE, LiftType.REVIVED, "Bob", null).isEmpty());
+        assertTrue(service.setExpiry(ALICE, clock.get() + 60_000).isEmpty(), "an expired ban cannot be extended");
+        drain();
+        service.maintenance();
+        advance(REFRESH);
+        service.maintenance();
+        assertEquals(List.of("lifted Alice EXPIRED"), events);
+        assertEquals(List.of("Alice:EXPIRED:null"), storage.lifts);
+        assertEquals(Access.ALLOWED, service.check(ALICE).access());
+    }
+
+    /** Another server swept an expired ban first: this one still reports the expiry, as remote. */
+    @Test
+    void anExpiryAnotherServerSweptIsReportedAsRemote() {
+        BanService service = started();
+        service.ban(ban(ALICE, "Alice", 10_000));
+        drain();
+        storage.active.remove(ALICE);
+        // The refresh lands before this server's sweep has seen the ban run out.
+        advance(REFRESH);
+        tasks.clear();
+        service.maintenance();
+        assertEquals(List.of("lifted Alice EXPIRED remote"), events);
+        service.maintenance();
+        assertEquals(List.of("lifted Alice EXPIRED remote"), events);
+        assertTrue(storage.lifts.isEmpty(), storage.lifts.toString());
     }
 
     @Test

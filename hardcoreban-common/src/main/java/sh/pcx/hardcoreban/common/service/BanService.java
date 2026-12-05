@@ -288,26 +288,33 @@ public final class BanService {
         return Optional.ofNullable(previous);
     }
 
-    /** Ends the player's ban. Returns the ban that was lifted, empty if there was none. */
+    /**
+     * Ends the player's ban. Returns the ban that was lifted, empty if there was none.
+     *
+     * <p>A ban that has already run out but not been swept yet (the up-to-a-second gap before
+     * {@link #maintenance()} gets to it) is left for the sweep, which records it as expired and
+     * reports it to the {@link Listener} exactly once. Removing it here would swallow that
+     * report: no unban event, no expiry webhook, no restore of an online spectator.
+     */
     public Optional<Ban> unban(UUID uuid, LiftType type, String liftedBy, String reason) {
         requireWritable();
         Ban ban;
-        boolean expired;
         synchronized (lock) {
-            ban = bans.remove(uuid);
+            ban = bans.get(uuid);
             if (ban == null) {
                 return Optional.empty();
             }
             long now = now();
-            expired = ban.isExpired(now);
-            // A ban that ran out before the sweep got to it is recorded as expired, not as
-            // lifted by whoever happened to ask.
-            enqueue(expired
-                    ? new PendingOp.LiftBan(ban, LiftType.EXPIRED, ban.expiresAt(), null, null)
-                    : new PendingOp.LiftBan(ban, type, now, liftedBy, reason));
+            if (ban.isExpired(now)) {
+                ban = null;
+            } else {
+                bans.remove(uuid, ban);
+                enqueue(new PendingOp.LiftBan(ban, type, now, liftedBy, reason));
+            }
         }
+        // Either flushes the lift or sweeps the expired ban right away.
         wake();
-        return expired ? Optional.empty() : Optional.of(ban);
+        return Optional.ofNullable(ban);
     }
 
     /** Moves the end of the player's active ban. Returns the changed ban. */
@@ -522,6 +529,7 @@ public final class BanService {
         long now = now();
 
         List<Ban> lifted = new ArrayList<>();
+        List<Ban> expiredElsewhere = new ArrayList<>();
         List<Ban> discovered = new ArrayList<>();
         boolean first = !loaded;
         synchronized (lock) {
@@ -551,9 +559,12 @@ public final class BanService {
             }
             for (Ban cached : List.copyOf(bans.values())) {
                 Ban fresh = snapshot.get(cached.uuid());
-                if (fresh == null) {
-                    bans.remove(cached.uuid());
-                    if (!cached.isExpired(now)) {
+                if (fresh == null && bans.remove(cached.uuid(), cached)) {
+                    if (cached.isExpired(now)) {
+                        // Another server swept it before this one did: still report the expiry
+                        // here (as remote, so the webhook is only posted by the sweeping server).
+                        expiredElsewhere.add(cached);
+                    } else {
                         lifted.add(cached);
                     }
                 }
@@ -591,6 +602,9 @@ public final class BanService {
         Listener target = listener;
         for (Ban ban : lifted) {
             target.banLifted(ban, LiftType.OTHER, true);
+        }
+        for (Ban ban : expiredElsewhere) {
+            target.banLifted(ban, LiftType.EXPIRED, true);
         }
         for (Ban ban : discovered) {
             target.banDiscovered(ban);

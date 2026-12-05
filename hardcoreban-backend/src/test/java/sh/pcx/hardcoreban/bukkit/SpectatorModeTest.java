@@ -5,14 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import sh.pcx.hardcoreban.bukkit.event.PlayerHardcoreUnbanEvent;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanMode;
 import sh.pcx.hardcoreban.common.model.BanSource;
+import sh.pcx.hardcoreban.common.model.LiftType;
 import sh.pcx.hardcoreban.common.service.BanService;
 
 /** spectator-mode: death bans served online as a spectator. */
@@ -154,5 +159,32 @@ class SpectatorModeTest extends PluginTestSupport {
         List<String> list = consoleLines();
         assertTrue(list.stream().anyMatch(line -> line.contains("Alice") && line.contains("(death, spectator)")),
                 list.toString());
+    }
+
+    /**
+     * A pardon that lands after the time ran out but before the expiry sweep must not swallow the
+     * expiry: the player is restored and the unban event fires exactly once, as an expiry.
+     */
+    @Test
+    void aPardonInTheExpiryGapStillRestoresThePlayerOnce() throws Exception {
+        spectatorMode("stay");
+        PlayerMock alice = joined("Alice");
+        awaitSaved();
+        List<LiftType> unbans = new ArrayList<>();
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onUnban(PlayerHardcoreUnbanEvent event) {
+                unbans.add(event.getType());
+            }
+        }, plugin);
+        spectatorBan(alice, 1);
+        Thread.sleep(5);
+
+        assertTrue(plugin.enforcement().pardon(alice.getUniqueId(), "test", null).isEmpty(),
+                "an expired ban is not pardoned");
+        await("the expiry to restore Alice", () -> alice.getGameMode() == GameMode.SURVIVAL);
+        server.getScheduler().performTicks(40);
+
+        assertEquals(List.of(LiftType.EXPIRED), unbans);
     }
 }
