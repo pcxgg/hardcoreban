@@ -202,7 +202,10 @@ storage:
 
 Messages are in `messages.yml` (MiniMessage). With `language` set to anything but `en`,
 `messages_<language>.yml` is written to the folder on first use; keys it lacks fall back to
-English. The German, Spanish, French, Italian and Polish files were drafted by machine.
+English. The German, Spanish, French, Italian and Polish files were drafted by machine. Everything
+players and staff read comes from these files, including the help texts and the duration units
+(`unit-day` and so on); console log lines and the values passed to webhooks and command hooks stay
+in English. The Velocity plugin's few messages are in its own `config.yml`.
 
 A value that cannot be used is replaced by its default and reported in the console and by
 `/hcb reload`; it never stops the plugin.

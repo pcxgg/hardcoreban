@@ -123,7 +123,7 @@ public final class Enforcement implements BanService.Listener {
                 plugin.log().debug(player.getName() + what + world + " during their grace period");
                 if (!combatLog) {
                     plugin.text().send(player, plugin.messages().get("grace-death"),
-                            Messages.placeholders("time", DurationFormatter.format(left)));
+                            Messages.placeholders("time", plugin.messages().duration(left)));
                 }
             }
             case LIFE_LOST -> lifeLost(player, death, combatLog, outcome, rank, now, world);
@@ -210,13 +210,13 @@ public final class Enforcement implements BanService.Listener {
         if (spectatorBan) {
             // Stays online; the ban's end (or a pardon or revive) puts them back into the game.
             plugin.text().send(player, plugin.messages().get("spectator-death"),
-                    Messages.placeholders("time", DurationFormatter.format(ban.durationMillis())));
+                    Messages.placeholders("time", plugin.messages().duration(ban.durationMillis())));
             player.setGameMode(GameMode.SPECTATOR);
             return;
         }
 
         plugin.text().send(player, plugin.messages().get("death-ban"),
-                Messages.placeholders("time", DurationFormatter.format(ban.durationMillis())));
+                Messages.placeholders("time", plugin.messages().duration(ban.durationMillis())));
         if (settings.setSpectator()) {
             player.setGameMode(GameMode.SPECTATOR);
         }
@@ -725,7 +725,7 @@ public final class Enforcement implements BanService.Listener {
     /** time (left), reason, by, source. */
     public Map<String, String> banPlaceholders(Ban ban) {
         return Messages.placeholders(
-                "time", DurationFormatter.format(ban.remainingMillis(service().now())),
+                "time", plugin.messages().duration(ban.remainingMillis(service().now())),
                 "reason", ban.reason() == null ? "-" : ban.reason(),
                 "by", ban.bannedBy() == null ? "-" : ban.bannedBy(),
                 "source", describe(ban));

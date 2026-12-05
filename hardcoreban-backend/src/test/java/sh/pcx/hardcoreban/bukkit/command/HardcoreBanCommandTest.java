@@ -189,15 +189,48 @@ class HardcoreBanCommandTest extends PluginTestSupport {
 
     @Test
     void historyStatusTexts() {
+        HardcoreBanCommand command = new HardcoreBanCommand(plugin);
         long now = 10_000_000;
         Ban ban = Ban.simple(java.util.UUID.randomUUID(), "A", now - 1000, now + 60_000, BanSource.DEATH, null, null);
-        assertEquals("active, 1m left", HardcoreBanCommand.status(new HistoryEntry(1, ban, null, null, null, null), now));
-        assertEquals("expired", HardcoreBanCommand.status(
+        assertEquals("active, 1m left", command.status(new HistoryEntry(1, ban, null, null, null, null), now));
+        assertEquals("expired", command.status(
                 new HistoryEntry(1, ban, now, null, null, LiftType.EXPIRED), now));
-        assertEquals("replaced by a newer ban", HardcoreBanCommand.status(
+        assertEquals("replaced by a newer ban", command.status(
                 new HistoryEntry(1, ban, now, null, null, LiftType.REPLACED), now));
-        assertEquals("revived by Bob", HardcoreBanCommand.status(
+        assertEquals("revived by Bob", command.status(
                 new HistoryEntry(1, ban, now, "Bob", null, LiftType.REVIVED), now));
+        assertEquals("pardoned by Bob (oops)", command.status(
+                new HistoryEntry(1, ban, now, "Bob", "oops", LiftType.PARDONED), now));
+    }
+
+    /** With language: de the help, history statuses, stats suffix and durations are German. */
+    @Test
+    void theCommandOutputFollowsTheLanguage() throws Exception {
+        restartWithConfig(config -> config.replace("language: \"en\"", "language: \"de\""));
+        awaitLoaded();
+        join("Alice");
+        console("hcb ban Alice 1d2h");
+        awaitSaved();
+        consoleLines();
+
+        console("hcb help");
+        List<String> help = consoleLines();
+        assertTrue(help.stream().anyMatch(l -> l.endsWith("- Einen Spieler im Hardcore-Modus bannen")), help.toString());
+
+        console("hcb stats Alice");
+        List<String> stats = consoleLines();
+        assertTrue(stats.stream().anyMatch(l -> l.contains("gebannt, noch 1T 2Std")), stats.toString());
+
+        console("hcb history Alice");
+        awaitConsole("Alice");
+        List<String> history = consoleLines();
+        assertTrue(history.stream().anyMatch(l -> l.contains("1T 2Std: aktiv, noch 1T 2Std")), history.toString());
+
+        HardcoreBanCommand command = new HardcoreBanCommand(plugin);
+        long now = 10_000_000;
+        Ban ban = Ban.simple(java.util.UUID.randomUUID(), "A", now - 1000, now + 60_000, BanSource.DEATH, null, null);
+        assertEquals("aufgehoben von Bob (oops)", command.status(
+                new HistoryEntry(1, ban, now, "Bob", "oops", LiftType.PARDONED), now));
     }
 
     @Test

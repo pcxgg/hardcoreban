@@ -19,7 +19,6 @@ import sh.pcx.hardcoreban.common.config.CombatLogSettings;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.model.PlayerStats;
 import sh.pcx.hardcoreban.common.rules.DeathRules;
-import sh.pcx.hardcoreban.common.time.DurationFormatter;
 
 /**
  * The combat-log rule: a hit in a hardcore world tags the victim, and leaving while tagged
@@ -62,7 +61,7 @@ public final class CombatListener implements Listener {
         }
         if (tracker.tag(victim.getUniqueId(), tag) && settings.warn()) {
             plugin.text().send(victim, plugin.messages().get("combat-tagged"),
-                    Messages.placeholders("time", DurationFormatter.format(settings.tagMs())));
+                    Messages.placeholders("time", plugin.messages().duration(settings.tagMs())));
         }
     }
 

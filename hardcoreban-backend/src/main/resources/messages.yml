@@ -66,6 +66,21 @@ usage: "<red>Usage: <white><usage>"
 help-header: "<gold>HardcoreBan <version>"
 # <usage>, <description>
 help-entry: "<yellow><usage> <gray>- <description>"
+# Descriptions in /hardcoreban help, one per subcommand.
+help-ban: "Hardcore-ban a player"
+help-unban: "Lift a player's hardcore ban"
+help-check: "Show whether a player is banned"
+help-list: "List active hardcore bans"
+help-history: "Show a player's past bans"
+help-lives: "Show or change a player's lives"
+help-revive: "Revive a banned player"
+help-reviveitem: "Give a player revive items"
+help-gui: "Open the menu of active bans"
+help-stats: "Show hardcore statistics"
+help-top: "Show the top players"
+help-display: "Switch your action bar or boss bar on or off"
+help-reload: "Reload config.yml and messages.yml"
+help-info: "Show version, platform and database status"
 # <player>: the name that was looked up.
 player-not-found: "<red>No player named <white><player></white> is online or has played while HardcoreBan was installed."
 # <error>: what is wrong with the duration.
@@ -97,6 +112,16 @@ history-header: "<gold>Ban history of <player>, newest first:"
 history-entry: "<yellow> - <gray><date></gray> <white><source></white>, <duration>: <status>"
 # Under a history entry for a death. <cause>, <world>, <x> <y> <z>: block coordinates
 history-death: "<gray>     died of <cause> in <world> at <x> <y> <z>"
+# The <status> of a history entry. <time>: time left; <by> and <reason> are history-lifted-by and
+# history-lift-reason, or empty.
+history-status-active: "active, <time> left"
+history-status-expired: "expired"
+history-status-pardoned: "pardoned<by><reason>"
+history-status-revived: "revived<by><reason>"
+history-status-replaced: "replaced by a newer ban"
+history-status-removed: "removed<by><reason>"
+history-lifted-by: " by <player>"
+history-lift-reason: " (<reason>)"
 # <player>
 history-empty: "<yellow><player> has never been banned."
 # <player>
@@ -119,6 +144,9 @@ revive-item-hint: "<yellow>To revive someone, hold this and use <white>/hcb revi
 revive-item-given: "<green>Gave <white><player></white> <amount> revive item(s)."
 # <display>: action bar or boss bar, <state>: on or off
 display-changed: "<green>Your <display> is now <state>."
+# <display> in display-changed.
+display-name-actionbar: "action bar"
+display-name-bossbar: "boss bar"
 # <player>
 player-offline: "<red><player> is not online."
 players-only: "<red>Only players can do that."
@@ -171,12 +199,21 @@ gui-expiry-changed: "<green>The ban of <white><player></white> now ends in <time
 status-alive: "alive"
 status-banned: "banned"
 status-spectator: "spectator"
+# Durations: the suffix after the number of days, hours, minutes and seconds (plain text),
+# and the word for a permanent ban.
+unit-day: "d"
+unit-hour: "h"
+unit-minute: "m"
+unit-second: "s"
+duration-permanent: "permanent"
 # <player>
 stats-none: "<yellow><player> has no hardcore statistics yet."
 # <player>
 stats-header: "<gold>Hardcore statistics of <white><player></white>:"
 # <status>: alive, banned or spectator, with the time left
 stats-status: "<yellow>Status: <white><status>"
+# <status> in stats-status while banned. <status>: status-banned or status-spectator, <time>: time left
+stats-status-time: "<status>, <time> left"
 # <lives>, <max>
 stats-lives: "<yellow>Lives: <white><lives></white> of <max>"
 # <deaths>, <bans>, <level>: escalation ban level
@@ -203,6 +240,11 @@ top-empty: "<yellow>No <category> to show yet."
 info-header: "<gold>HardcoreBan <version> <gray>on <platform>"
 # <storage>, <state>
 info-storage: "<yellow>Storage: <white><storage></white> <gray>(<state>)"
+# <state> in info-storage.
+info-state-disconnected: "not connected"
+info-state-loading: "connected, ban list not loaded yet"
+info-state-connected: "connected"
+info-state-failing: "connected, last operation failed"
 # <bans>, <pending>, <players>
 info-bans: "<yellow>Active bans: <white><bans></white>, known players: <white><players></white>, unsaved changes: <white><pending>"
 # Floodgate was found. <prefix>: the prefix of Bedrock names

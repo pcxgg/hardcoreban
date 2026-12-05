@@ -15,7 +15,6 @@ import sh.pcx.hardcoreban.common.model.BanMode;
 import sh.pcx.hardcoreban.common.model.PlayerStats;
 import sh.pcx.hardcoreban.common.rules.DeathRules;
 import sh.pcx.hardcoreban.common.service.BanService;
-import sh.pcx.hardcoreban.common.time.DurationFormatter;
 
 /**
  * The action-bar lives counter, the boss bar for countdowns (spectator time, combat tag,
@@ -195,7 +194,7 @@ public final class Displays {
             case GRACE -> "bossbar-grace";
         };
         session.bar.show(plugin.messages().get(key), Messages.placeholders("time",
-                DurationFormatter.format(shown.remainingMs())), shown.progress(), bar.color(), bar.style());
+                plugin.messages().duration(shown.remainingMs())), shown.progress(), bar.color(), bar.style());
     }
 
     /**

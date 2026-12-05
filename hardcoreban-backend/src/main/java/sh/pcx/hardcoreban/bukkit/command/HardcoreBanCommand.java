@@ -70,8 +70,9 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         void run(CommandSender sender, String label, String[] args);
     }
 
+    /** The help text is the message {@code help-<name>}. */
     private record Subcommand(String name, List<String> aliases, String permission, String syntax,
-                              String description, Handler handler) {
+                              Handler handler) {
 
         boolean matches(String word) {
             return name.equals(word) || aliases.contains(word);
@@ -88,34 +89,24 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
     public HardcoreBanCommand(HardcoreBanPlugin plugin) {
         this.plugin = plugin;
         this.subcommands = List.of(
-                new Subcommand("ban", List.of(), "hardcoreban.ban", "<player> <duration> [reason]",
-                        "Hardcore-ban a player", this::ban),
+                new Subcommand("ban", List.of(), "hardcoreban.ban", "<player> <duration> [reason]", this::ban),
                 new Subcommand("unban", List.of("pardon", "reset"), "hardcoreban.unban", "<player> [reason]",
-                        "Lift a player's hardcore ban", this::unban),
-                new Subcommand("check", List.of(), "hardcoreban.check", "[player]",
-                        "Show whether a player is banned", this::check),
-                new Subcommand("list", List.of(), "hardcoreban.list", "[page]",
-                        "List active hardcore bans", this::list),
-                new Subcommand("history", List.of(), "hardcoreban.history", "<player>",
-                        "Show a player's past bans", this::history),
+                        this::unban),
+                new Subcommand("check", List.of(), "hardcoreban.check", "[player]", this::check),
+                new Subcommand("list", List.of(), "hardcoreban.list", "[page]", this::list),
+                new Subcommand("history", List.of(), "hardcoreban.history", "<player>", this::history),
                 new Subcommand("lives", List.of(), "hardcoreban.lives", "<player> [add|set|remove <amount>]",
-                        "Show or change a player's lives", this::lives),
-                new Subcommand("revive", List.of(), REVIVE_PERMISSION, "<player> [reason]",
-                        "Revive a banned player", this::revive),
+                        this::lives),
+                new Subcommand("revive", List.of(), REVIVE_PERMISSION, "<player> [reason]", this::revive),
                 new Subcommand("reviveitem", List.of(), "hardcoreban.reviveitem", "<player> [amount]",
-                        "Give a player revive items", this::reviveItem),
-                new Subcommand("gui", List.of("menu"), AdminGui.PERMISSION, "[page]",
-                        "Open the menu of active bans", this::gui),
-                new Subcommand("stats", List.of(), STATS_PERMISSION, "[player]",
-                        "Show hardcore statistics", this::stats),
-                new Subcommand("top", List.of(), "hardcoreban.top", "<deaths|survival|bans> [page]",
-                        "Show the top players", this::top),
+                        this::reviveItem),
+                new Subcommand("gui", List.of("menu"), AdminGui.PERMISSION, "[page]", this::gui),
+                new Subcommand("stats", List.of(), STATS_PERMISSION, "[player]", this::stats),
+                new Subcommand("top", List.of(), "hardcoreban.top", "<deaths|survival|bans> [page]", this::top),
                 new Subcommand("display", List.of(), "hardcoreban.display", "<actionbar|bossbar> <on|off>",
-                        "Switch your action bar or boss bar on or off", this::display),
-                new Subcommand("reload", List.of(), "hardcoreban.reload", "",
-                        "Reload config.yml and messages.yml", this::reload),
-                new Subcommand("info", List.of(), "hardcoreban.info", "",
-                        "Show version, platform and database status", this::info));
+                        this::display),
+                new Subcommand("reload", List.of(), "hardcoreban.reload", "", this::reload),
+                new Subcommand("info", List.of(), "hardcoreban.info", "", this::info));
     }
 
     // ------------------------------------------------------------------ dispatch
@@ -170,7 +161,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         send(sender, "help-header", "version", plugin.getDescription().getVersion());
         for (Subcommand sub : subcommands) {
             if (allowed(sub, sender)) {
-                send(sender, "help-entry", "usage", sub.usage(label), "description", sub.description());
+                send(sender, "help-entry", "usage", sub.usage(label), "description",
+                        plain(plugin.messages().get("help-" + sub.name()), Map.of()));
             }
         }
     }
@@ -205,9 +197,9 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 return;
             }
             Ban ban = issued.get();
-            String length = DurationFormatter.format(ban.durationMillis());
-            send(sender, "banned", "player", ban.name(), "time", length);
-            plugin.log().info(sender.getName() + " hardcore-banned " + ban.name() + " for " + length
+            send(sender, "banned", "player", ban.name(), "time", plugin.messages().duration(ban.durationMillis()));
+            plugin.log().info(sender.getName() + " hardcore-banned " + ban.name() + " for "
+                    + DurationFormatter.format(ban.durationMillis())
                     + (reason == null ? "" : " (" + reason + ")"));
             if (online != null) {
                 plugin.enforcement().kickForAdminBan(online, ban);
@@ -281,7 +273,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 "pages", String.valueOf(pages));
         long now = service.now();
         for (Ban ban : bans.subList((page - 1) * PAGE_SIZE, Math.min(bans.size(), page * PAGE_SIZE))) {
-            send(sender, "list-entry", "player", ban.name(), "time", DurationFormatter.format(ban.remainingMillis(now)),
+            send(sender, "list-entry", "player", ban.name(), "time", plugin.messages().duration(ban.remainingMillis(now)),
                     "source", Enforcement.describe(ban));
         }
     }
@@ -305,7 +297,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                         send(sender, "history-entry",
                                 "date", date.format(Instant.ofEpochMilli(ban.createdAt())),
                                 "source", sourceName(ban.source()),
-                                "duration", DurationFormatter.format(ban.durationMillis()),
+                                "duration", plugin.messages().duration(ban.durationMillis()),
                                 "status", status(entry, now));
                         DeathInfo death = ban.death();
                         if (death != null) {
@@ -544,7 +536,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         boolean on = state.equals("on");
         service.updateStats(player.getUniqueId(), player.getName(),
                 stats -> which.equals("actionbar") ? stats.withActionBar(on) : stats.withBossBar(on));
-        send(sender, "display-changed", "display", which.equals("actionbar") ? "action bar" : "boss bar",
+        send(sender, "display-changed", "display", plain(plugin.messages().get("display-name-" + which), Map.of()),
                 "state", state);
         plugin.displays().refreshSoon(player);
     }
@@ -609,7 +601,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         send(sender, "stats-header", "player", target.name());
         String status = plugin.enforcement().statusName(ban);
         if (ban.isPresent()) {
-            status += ", " + DurationFormatter.format(ban.get().remainingMillis(now)) + " left";
+            status = plain(plugin.messages().get("stats-status-time"), Messages.placeholders("status", status,
+                    "time", plugin.messages().duration(ban.get().remainingMillis(now))));
         }
         send(sender, "stats-status", "status", status);
         if (settings.lives().enabled()) {
@@ -623,11 +616,11 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 "level", String.valueOf(stats.banLevel()));
         long current = ban.isPresent() ? 0 : stats.currentSurvivalMs(now);
         send(sender, "stats-survival",
-                "current", current > 0 ? DurationFormatter.format(current) : "-",
-                "longest", DurationFormatter.format(Leaderboards.longestLifeMs(stats, now, ban.isPresent())));
+                "current", current > 0 ? plugin.messages().duration(current) : "-",
+                "longest", plugin.messages().duration(Leaderboards.longestLifeMs(stats, now, ban.isPresent())));
         if (stats.lastDeathAt() > 0) {
             send(sender, "stats-last-death", "cause", Enforcement.causeName(stats.lastDeathCause()),
-                    "ago", DurationFormatter.format(Math.max(0, now - stats.lastDeathAt())));
+                    "ago", plugin.messages().duration(Math.max(0, now - stats.lastDeathAt())));
         }
         whenDone(sender, service.deaths(target.uuid(), RECENT_LIVES), deaths -> {
             if (deaths.isEmpty()) {
@@ -638,7 +631,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             for (DeathRecord death : deaths) {
                 send(sender, "stats-life-entry",
                         "date", date.format(Instant.ofEpochMilli(death.diedAt())),
-                        "survived", death.survivalMs() > 0 ? DurationFormatter.format(death.survivalMs()) : "-",
+                        "survived", death.survivalMs() > 0 ? plugin.messages().duration(death.survivalMs()) : "-",
                         "cause", Enforcement.causeName(death.death() == null ? null : death.death().cause()));
             }
         });
@@ -680,7 +673,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         send(sender, "top-header", "category", name, "page", String.valueOf(page), "pages", String.valueOf(pages));
         for (Leaderboards.Entry entry : Leaderboards.page(entries, page, PAGE_SIZE)) {
             send(sender, "top-entry", "rank", String.valueOf(entry.rank()), "player", entry.name(),
-                    "value", formatValue(category.get(), entry.value()));
+                    "value", formatValue(plugin.messages(), category.get(), entry.value()));
         }
     }
 
@@ -690,25 +683,30 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
     }
 
     /** A top-list value for players: a duration for survival, a number otherwise. */
-    public static String formatValue(Leaderboards.Category category, long value) {
-        return category == Leaderboards.Category.SURVIVAL ? DurationFormatter.format(value) : String.valueOf(value);
+    public static String formatValue(Messages messages, Leaderboards.Category category, long value) {
+        return category == Leaderboards.Category.SURVIVAL ? messages.duration(value) : String.valueOf(value);
     }
 
-    static String status(HistoryEntry entry, long now) {
+    /** The status of a history entry, in the messages' language (history-status-*). */
+    String status(HistoryEntry entry, long now) {
         Ban ban = entry.ban();
         if (entry.isOpen()) {
-            return ban.isExpired(now) ? "expired"
-                    : "active, " + DurationFormatter.format(ban.remainingMillis(now)) + " left";
+            return ban.isExpired(now) ? plain(plugin.messages().get("history-status-expired"), Map.of())
+                    : plain(plugin.messages().get("history-status-active"),
+                    Messages.placeholders("time", plugin.messages().duration(ban.remainingMillis(now))));
         }
-        String by = entry.liftedBy() == null ? "" : " by " + entry.liftedBy();
-        String why = entry.liftReason() == null ? "" : " (" + entry.liftReason() + ")";
-        return switch (entry.liftType() == null ? sh.pcx.hardcoreban.common.model.LiftType.OTHER : entry.liftType()) {
-            case EXPIRED -> "expired";
-            case PARDONED -> "pardoned" + by + why;
-            case REVIVED -> "revived" + by + why;
-            case REPLACED -> "replaced by a newer ban";
-            case OTHER -> "removed" + by + why;
+        String by = entry.liftedBy() == null ? ""
+                : plain(plugin.messages().get("history-lifted-by"), Messages.placeholders("player", entry.liftedBy()));
+        String why = entry.liftReason() == null ? ""
+                : plain(plugin.messages().get("history-lift-reason"), Messages.placeholders("reason", entry.liftReason()));
+        String key = switch (entry.liftType() == null ? sh.pcx.hardcoreban.common.model.LiftType.OTHER : entry.liftType()) {
+            case EXPIRED -> "history-status-expired";
+            case PARDONED -> "history-status-pardoned";
+            case REVIVED -> "history-status-revived";
+            case REPLACED -> "history-status-replaced";
+            case OTHER -> "history-status-removed";
         };
+        return plain(plugin.messages().get(key), Messages.placeholders("by", by, "reason", why));
     }
 
     private void reload(CommandSender sender, String label, String[] args) {
@@ -730,9 +728,9 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         BanService.Status status = plugin.service().status();
         send(sender, "info-header", "version", plugin.getDescription().getVersion(),
                 "platform", plugin.platform().type().displayName());
-        String state = !status.connected() ? "not connected"
-                : !status.loaded() ? "connected, ban list not loaded yet"
-                : status.healthy() ? "connected" : "connected, last operation failed";
+        String state = plain(plugin.messages().get(!status.connected() ? "info-state-disconnected"
+                : !status.loaded() ? "info-state-loading"
+                : status.healthy() ? "info-state-connected" : "info-state-failing"), Map.of());
         send(sender, "info-storage", "storage", plugin.settings().storage().describe(), "state", state);
         send(sender, "info-bans", "bans", String.valueOf(status.activeBans()),
                 "players", String.valueOf(status.knownPlayers()), "pending", String.valueOf(status.pendingWrites()));
@@ -958,6 +956,11 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** A message rendered to plain text, for use inside another message. */
+    private String plain(String template, Map<String, String> placeholders) {
+        return plugin.text().plain(template, placeholders);
+    }
 
     private void send(CommandSender sender, String key, String... placeholders) {
         plugin.text().send(sender, plugin.messages().get(key), Messages.placeholders(placeholders));

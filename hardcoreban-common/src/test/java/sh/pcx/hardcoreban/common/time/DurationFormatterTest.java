@@ -32,4 +32,13 @@ class DurationFormatterTest {
     void compactKeepsEveryUnit() {
         assertEquals("1d2h3m4s", DurationFormatter.compact(((26 * 60 + 3) * 60 + 4) * 1000L));
     }
+
+    @Test
+    void otherLanguagesUseTheirOwnUnits() {
+        DurationFormatter.Units german = new DurationFormatter.Units("T", "Std", "Min", "Sek", "dauerhaft");
+        assertEquals("1T 2Std 3Min", DurationFormatter.format(93_780_000L + 4_000, german));
+        assertEquals("0Sek", DurationFormatter.format(0, german));
+        assertEquals("dauerhaft", DurationFormatter.format(sh.pcx.hardcoreban.common.model.Ban.PERMANENT, german));
+        assertEquals("1d2h3m4s", DurationFormatter.compact(93_784_000L), "compact stays parseable");
+    }
 }

@@ -18,7 +18,6 @@ import sh.pcx.hardcoreban.common.model.PlayerStats;
 import sh.pcx.hardcoreban.common.rules.DeathRules;
 import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.stats.Leaderboards;
-import sh.pcx.hardcoreban.common.time.DurationFormatter;
 
 /**
  * The values behind the PlaceholderAPI expansion, without any PlaceholderAPI type, so they
@@ -73,7 +72,7 @@ public final class Placeholders {
             case "max_lives" -> settings.lives().enabled()
                     ? String.valueOf(DeathRules.maxLives(settings.lives(), rank(online))) : "-";
             case "status" -> plugin.enforcement().statusName(ban);
-            case "time_remaining" -> ban.map(b -> DurationFormatter.format(b.remainingMillis(now))).orElse("");
+            case "time_remaining" -> ban.map(b -> plugin.messages().duration(b.remainingMillis(now))).orElse("");
             case "time_remaining_seconds" -> ban.map(b -> b.isPermanent() ? "-1"
                     : String.valueOf(b.remainingMillis(now) / 1000)).orElse("0");
             case "ban_level" -> String.valueOf(stats.banLevel());
@@ -81,8 +80,8 @@ public final class Placeholders {
             case "bans" -> String.valueOf(stats.bans());
             case "last_cause" -> stats.lastDeathCause() == null ? "" : Enforcement.causeName(stats.lastDeathCause());
             case "current_life" -> ban.isPresent() || stats.currentSurvivalMs(now) <= 0 ? ""
-                    : DurationFormatter.format(stats.currentSurvivalMs(now));
-            case "longest_life" -> DurationFormatter.format(Leaderboards.longestLifeMs(stats, now, ban.isPresent()));
+                    : plugin.messages().duration(stats.currentSurvivalMs(now));
+            case "longest_life" -> plugin.messages().duration(Leaderboards.longestLifeMs(stats, now, ban.isPresent()));
             case "lives_prefix" -> livesPrefix(settings, rank(online), stats, ban.orElse(null), now);
             default -> null;
         };
@@ -121,7 +120,7 @@ public final class Placeholders {
             return "";
         }
         Leaderboards.Entry entry = entries.get(place - 1);
-        return parts[3].equals("name") ? entry.name() : HardcoreBanCommand.formatValue(category.get(), entry.value());
+        return parts[3].equals("name") ? entry.name() : HardcoreBanCommand.formatValue(plugin.messages(), category.get(), entry.value());
     }
 
     private List<Leaderboards.Entry> entries(Leaderboards.Category category) {

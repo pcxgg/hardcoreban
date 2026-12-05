@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bukkit.configuration.ConfigurationSection;
+import sh.pcx.hardcoreban.common.time.DurationFormatter;
 
 /**
  * The MiniMessage templates from {@code messages.yml}, with the bundled file as fallback for
@@ -19,9 +20,27 @@ public final class Messages {
     private static final Pattern LEGACY_PLACEHOLDER = Pattern.compile("\\{([a-z0-9_-]+)}");
 
     private final Map<String, String> templates;
+    private final DurationFormatter.Units units;
 
     public Messages(Map<String, String> templates) {
         this.templates = Map.copyOf(templates);
+        DurationFormatter.Units english = DurationFormatter.Units.ENGLISH;
+        this.units = new DurationFormatter.Units(
+                this.templates.getOrDefault("unit-day", english.day()),
+                this.templates.getOrDefault("unit-hour", english.hour()),
+                this.templates.getOrDefault("unit-minute", english.minute()),
+                this.templates.getOrDefault("unit-second", english.second()),
+                this.templates.getOrDefault("duration-permanent", english.permanent()));
+    }
+
+    /** The duration units of this language (unit-* and duration-permanent, plain text). */
+    public DurationFormatter.Units units() {
+        return units;
+    }
+
+    /** A span of time for players, in this language's units: "1d 2h". */
+    public String duration(long millis) {
+        return DurationFormatter.format(millis, units);
     }
 
     /**

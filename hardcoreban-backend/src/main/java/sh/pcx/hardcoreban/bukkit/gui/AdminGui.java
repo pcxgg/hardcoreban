@@ -142,7 +142,7 @@ public final class AdminGui implements Listener {
         List<Long> steps = plugin.settings().adminGui().stepsMs();
         if (!ban.isPermanent()) {
             for (int i = 0; i < steps.size(); i++) {
-                Map<String, String> step = Messages.placeholders("step", DurationFormatter.format(steps.get(i)));
+                Map<String, String> step = Messages.placeholders("step", plugin.messages().duration(steps.get(i)));
                 inventory.setItem(SLOT_SHORTEN_FIRST - i, item(Material.LIME_STAINED_GLASS_PANE, "gui-shorten", step));
                 inventory.setItem(SLOT_EXTEND_FIRST + i, item(Material.RED_STAINED_GLASS_PANE, "gui-extend", step));
             }
@@ -166,7 +166,7 @@ public final class AdminGui implements Listener {
         Map<String, String> placeholders = new java.util.LinkedHashMap<>(
                 plugin.enforcement().banPlaceholders(ban));
         placeholders.put("player", ban.name());
-        placeholders.put("duration", DurationFormatter.format(ban.durationMillis()));
+        placeholders.put("duration", plugin.messages().duration(ban.durationMillis()));
         decorate(meta, "gui-ban-name", loreKey, placeholders);
         head.setItemMeta(meta);
         return head;
@@ -300,7 +300,7 @@ public final class AdminGui implements Listener {
                 + ban.name() + " by " + DurationFormatter.format(Math.abs(change)) + "; it now ends in "
                 + DurationFormatter.format(changed.get().remainingMillis(now)));
         plugin.text().send(viewer, plugin.messages().get("gui-expiry-changed"), Messages.placeholders(
-                "player", ban.name(), "time", DurationFormatter.format(changed.get().remainingMillis(now))));
+                "player", ban.name(), "time", plugin.messages().duration(changed.get().remainingMillis(now))));
         later(viewer, () -> viewer.openInventory(banInventory(changed.get(), menu.returnPage)));
     }
 
