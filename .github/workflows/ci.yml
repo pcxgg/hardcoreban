@@ -1,0 +1,52 @@
+# pcxgg forks: the Gradle build resolves the plugwright Gradle plugin 3.1.0-pcx.1 and MockBukkit
+# mockbukkit-v26.3:4.118.0-pcx.1 from mavenLocal (neither is published), so every job runs
+# .github/actions/bootstrap-forks, which builds both before the first Gradle step.
+#
+# The plugwright e2e suite (./gradlew :hardcoreban-backend:plugwrightTest) is not run here: it
+# needs the plugwright runner checked out next to this repository and boots a Paper server.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Bootstrap pcxgg forks
+        uses: ./.github/actions/bootstrap-forks
+
+      # `build` runs every module's JUnit suite (common, backend on MockBukkit 26.3, Velocity)
+      # and produces the shaded jars the release workflow ships.
+      - name: Build and test
+        run: ./gradlew build
+
+      - name: Upload jars
+        uses: actions/upload-artifact@v6
+        with:
+          name: HardcoreBan
+          path: |
+            hardcoreban-backend/build/libs/HardcoreBan-*.jar
+            hardcoreban-velocity/build/libs/HardcoreBan-Velocity-*.jar
+            !**/*-plain.jar
+          retention-days: 7

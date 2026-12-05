@@ -1,4 +1,4 @@
-name: Release Build
+name: Release
 
 on:
   push:
@@ -9,37 +9,66 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v6
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
         with:
-          java-version: '21'
-          distribution: 'temurin'
-          cache: maven
+          distribution: temurin
+          java-version: 25
 
-      - name: Build with Maven
-        run: mvn clean package -B -U
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
 
-      - name: Get version from tag
-        id: get_version
-        run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+      - name: Bootstrap pcxgg forks
+        uses: ./.github/actions/bootstrap-forks
 
-      - name: Create Release
-        id: create_release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: HardcoreBan ${{ steps.get_version.outputs.version }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          files: |
-            hardcoreban-paper/target/HardcoreBan-Paper.jar
-            hardcoreban-velocity/target/HardcoreBan-Velocity.jar
+      # A tag that does not match the build's version would publish jars named (and reporting)
+      # a different version than the release.
+      - name: Check the tag against the project version
+        id: version
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          BUILD_VERSION="$(./gradlew -q properties | sed -n 's/^version: //p')"
+          if [ "$TAG_VERSION" != "$BUILD_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match the project version $BUILD_VERSION (build.gradle)" >&2
+            exit 1
+          fi
+          echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+
+      # `build` runs the test suites before producing the shaded jars, so a tagged release
+      # cannot ship with failing tests.
+      - name: Build and test
+        run: ./gradlew build
+
+      # The release body is the matching "## [X.Y.Z]" section of CHANGELOG.md.
+      - name: Extract release notes from CHANGELOG
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/        { exit }
+            found                    { print }
+          ' CHANGELOG.md > .release-notes.md
+          if [ ! -s .release-notes.md ]; then
+            echo "CHANGELOG.md has no section for version $VERSION" >&2
+            exit 1
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: HardcoreBan ${{ github.ref_name }}
+          files: |
+            hardcoreban-backend/build/libs/HardcoreBan-${{ steps.version.outputs.version }}.jar
+            hardcoreban-velocity/build/libs/HardcoreBan-Velocity-${{ steps.version.outputs.version }}.jar
+          body_path: .release-notes.md
+          fail_on_unmatched_files: true
+          make_latest: 'true'
