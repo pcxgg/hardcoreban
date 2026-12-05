@@ -1,0 +1,60 @@
+package sh.pcx.hardcoreban.common.config;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import sh.pcx.hardcoreban.common.time.BanDuration;
+import sh.pcx.hardcoreban.common.world.WorldMatcher;
+
+/**
+ * The Paper plugin's {@code config.yml}, validated. Lives in the common module so the
+ * validation rules can be tested without a server.
+ *
+ * @param banDuration    length of a death ban
+ * @param worlds         which worlds count as hardcore
+ * @param setSpectator   put the player into spectator between death and kick
+ * @param kickDelayTicks ticks between death and kick
+ * @param resetGameMode  Bukkit GameMode name restored after a ban ends
+ * @param failClosed     deny logins while the ban database has never been read
+ * @param debug          verbose logging
+ */
+public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
+                            int kickDelayTicks, String resetGameMode, boolean failClosed,
+                            boolean debug, StorageSettings storage) {
+
+    /** Current {@code config-version}. 1.1.x files have none. */
+    public static final int CONFIG_VERSION = 2;
+
+    private static final Set<String> GAME_MODES = Set.of("SURVIVAL", "ADVENTURE", "CREATIVE");
+
+    public static PaperSettings read(ConfigReader reader) {
+        BanDuration duration = reader.duration("ban-duration", "24h");
+
+        boolean allWorlds = reader.bool("worlds.affect-all-worlds", false);
+        List<String> worldNames = reader.stringList("worlds.hardcore-worlds", List.of("world"));
+        boolean dimensions = reader.bool("worlds.include-dimensions", true);
+        WorldMatcher worlds = new WorldMatcher(allWorlds, worldNames, dimensions);
+        if (!allWorlds && worlds.worlds().isEmpty()) {
+            reader.problem("worlds.hardcore-worlds: no worlds listed and affect-all-worlds is false, "
+                    + "so no death will ever be banned");
+        }
+
+        String gameMode = reader.string("reset-gamemode", "SURVIVAL").trim().toUpperCase(Locale.ROOT);
+        if (!GAME_MODES.contains(gameMode)) {
+            reader.problem("reset-gamemode: '" + gameMode + "' is not SURVIVAL, ADVENTURE or CREATIVE, "
+                    + "using SURVIVAL");
+            gameMode = "SURVIVAL";
+        }
+
+        return new PaperSettings(
+                duration,
+                worlds,
+                reader.bool("death.set-spectator", true),
+                reader.integer("death.kick-delay-ticks", 60, 1, 72_000),
+                gameMode,
+                reader.bool("fail-closed", true),
+                reader.bool("debug", false),
+                StorageSettings.read(reader, StorageType.SQLITE,
+                        Set.of(StorageType.SQLITE, StorageType.MYSQL), 30));
+    }
+}

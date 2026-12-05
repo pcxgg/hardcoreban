@@ -1,0 +1,194 @@
+package sh.pcx.hardcoreban.common.config;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Rewrites an old config file in the 2.0 layout: the file is first copied to a backup that is
+ * never overwritten, then the bundled 2.0 template is written with the migrated values put in
+ * place. Filling the template (rather than dumping a YAML tree) keeps every comment of the
+ * new file.
+ *
+ * <p>The template filler understands the subset of YAML the bundled templates use: nested
+ * {@code key: value} sections indented with spaces, block or flow lists, comments on their own
+ * lines. Inline comments after a replaced value are dropped.
+ */
+public final class ConfigUpgrade {
+
+    private static final Pattern KEY_LINE = Pattern.compile("^( *)([A-Za-z0-9_.-]+|\"[^\"]*\"|'[^']*'):(?: (.*))?$");
+
+    private ConfigUpgrade() {
+    }
+
+    /**
+     * @param backup   where the old file was copied
+     * @param unplaced migrated paths the template has no key for (reported to the admin)
+     */
+    public record Result(Path backup, List<String> unplaced) {
+    }
+
+    /**
+     * Backs up {@code file} and replaces it with {@code template} filled with {@code values}.
+     * The new file is written to a temporary sibling and moved into place, so a crash leaves
+     * either the old file (plus its backup) or the complete new one.
+     *
+     * @param backupTag inserted into the backup name, e.g. {@code 1.1.x} gives
+     *                  {@code config.1.1.x-backup.yml}
+     */
+    public static Result upgrade(Path file, String template, Map<String, Object> values, String backupTag)
+            throws IOException {
+        Path backup = backup(file, backupTag);
+        List<String> unplaced = new ArrayList<>();
+        String text = fill(template, values, unplaced);
+        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.writeString(temp, text, StandardCharsets.UTF_8);
+        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+        return new Result(backup, List.copyOf(unplaced));
+    }
+
+    /** Copies {@code file} next to itself under a name that does not exist yet. */
+    public static Path backup(Path file, String tag) throws IOException {
+        String name = file.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String extension = dot > 0 ? name.substring(dot) : "";
+        Path target = file.resolveSibling(base + "." + tag + "-backup" + extension);
+        for (int i = 1; Files.exists(target); i++) {
+            target = file.resolveSibling(base + "." + tag + "-backup-" + i + extension);
+        }
+        Files.copy(file, target, StandardCopyOption.COPY_ATTRIBUTES);
+        return target;
+    }
+
+    /**
+     * Returns {@code template} with the value of every dotted path in {@code values} replaced.
+     *
+     * @param unplaced receives the paths of {@code values} that the template does not contain
+     */
+    public static String fill(String template, Map<String, Object> values, List<String> unplaced) {
+        Map<String, Object> remaining = new LinkedHashMap<>(values);
+        String[] lines = template.split("\n", -1);
+        StringBuilder out = new StringBuilder(template.length() + 64);
+        Deque<int[]> indents = new ArrayDeque<>();
+        Deque<String> keys = new ArrayDeque<>();
+
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            String stripped = line.strip();
+            Matcher matcher = stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith("-")
+                    ? null : KEY_LINE.matcher(stripLineEnd(line));
+            if (matcher == null || !matcher.matches()) {
+                append(out, line, i, lines.length);
+                continue;
+            }
+            int indent = matcher.group(1).length();
+            while (!indents.isEmpty() && indents.peek()[0] >= indent) {
+                indents.pop();
+                keys.pop();
+            }
+            String key = unquote(matcher.group(2));
+            String path = keys.isEmpty() ? key : String.join(".", reversed(keys)) + "." + key;
+            String rest = matcher.group(3) == null ? "" : matcher.group(3).strip();
+
+            if (remaining.containsKey(path)) {
+                Object value = remaining.remove(path);
+                append(out, matcher.group(1) + matcher.group(2) + ": " + render(value), i, lines.length);
+                if (rest.isEmpty() || rest.startsWith("#")) {
+                    // Skip the block list (or block scalar lines) that belonged to the old value.
+                    while (i + 1 < lines.length && isChildOrListItem(lines[i + 1], indent)) {
+                        i++;
+                    }
+                }
+                continue;
+            }
+            append(out, line, i, lines.length);
+            if (rest.isEmpty() || rest.startsWith("#")) {
+                indents.push(new int[] {indent});
+                keys.push(key);
+            }
+        }
+        unplaced.addAll(remaining.keySet());
+        return out.toString();
+    }
+
+    private static boolean isChildOrListItem(String line, int keyIndent) {
+        String stripped = line.strip();
+        if (stripped.isEmpty() || stripped.startsWith("#")) {
+            return false;
+        }
+        int indent = line.length() - line.stripLeading().length();
+        return indent > keyIndent || (indent == keyIndent && stripped.startsWith("-"));
+    }
+
+    private static List<String> reversed(Deque<String> keys) {
+        List<String> out = new ArrayList<>(keys);
+        java.util.Collections.reverse(out);
+        return out;
+    }
+
+    private static String stripLineEnd(String line) {
+        return line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
+    }
+
+    private static String unquote(String key) {
+        if (key.length() >= 2 && (key.startsWith("\"") && key.endsWith("\"") || key.startsWith("'") && key.endsWith("'"))) {
+            return key.substring(1, key.length() - 1);
+        }
+        return key;
+    }
+
+    private static void append(StringBuilder out, String line, int index, int count) {
+        out.append(line);
+        if (index < count - 1) {
+            out.append('\n');
+        }
+    }
+
+    /** YAML text for a scalar or a list of scalars. Strings are always double-quoted. */
+    static String render(Object value) {
+        if (value == null) {
+            return "\"\"";
+        }
+        if (value instanceof Boolean || value instanceof Number) {
+            return String.valueOf(value);
+        }
+        if (value instanceof List<?> list) {
+            List<String> parts = new ArrayList<>();
+            for (Object element : list) {
+                parts.add(render(element));
+            }
+            return "[" + String.join(", ", parts) + "]";
+        }
+        String text = String.valueOf(value);
+        StringBuilder out = new StringBuilder(text.length() + 2).append('"');
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        out.append(String.format("\\x%02x", (int) c));
+                    } else {
+                        out.append(c);
+                    }
+                }
+            }
+        }
+        return out.append('"').toString();
+    }
+}

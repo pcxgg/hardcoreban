@@ -1,0 +1,139 @@
+package sh.pcx.hardcoreban.common.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class SettingsTest {
+
+    /** Builds a nested map from dotted keys, like a YAML parser would. */
+    static MapConfigSource source(Object... pairs) {
+        Map<String, Object> root = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            String[] parts = ((String) pairs[i]).split("\\.");
+            Map<String, Object> node = root;
+            for (int p = 0; p < parts.length - 1; p++) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> child = (Map<String, Object>) node.computeIfAbsent(parts[p], k -> new HashMap<>());
+                node = child;
+            }
+            node.put(parts[parts.length - 1], pairs[i + 1]);
+        }
+        return new MapConfigSource(root);
+    }
+
+    @Test
+    void emptyConfigGivesDefaultsWithoutProblems() {
+        ConfigReader reader = new ConfigReader(source());
+        PaperSettings settings = PaperSettings.read(reader);
+        assertEquals(Duration.ofHours(24).toMillis(), settings.banDuration().toMillis());
+        assertTrue(settings.worlds().matches("world_nether"));
+        assertTrue(settings.setSpectator());
+        assertEquals(60, settings.kickDelayTicks());
+        assertEquals("SURVIVAL", settings.resetGameMode());
+        assertTrue(settings.failClosed());
+        assertEquals(StorageType.SQLITE, settings.storage().type());
+        assertEquals("hardcoreban_", settings.storage().tablePrefix());
+        assertEquals(2, settings.storage().poolSize());
+        assertFalse(settings.storage().ssl());
+        assertEquals(List.of(), reader.problems());
+    }
+
+    /** One typo must not take the plugin down; it is reported once and the default used. */
+    @Test
+    void badValuesFallBackAndAreReported() {
+        ConfigReader reader = new ConfigReader(source(
+                "ban-duration", "forty days",
+                "death.kick-delay-ticks", "soon",
+                "death.set-spectator", "maybe",
+                "reset-gamemode", "spectator",
+                "storage.type", "postgres",
+                "storage.table-prefix", "bad prefix;",
+                "storage.pool.maximum-size", 500));
+        PaperSettings settings = PaperSettings.read(reader);
+        assertEquals(Duration.ofHours(24).toMillis(), settings.banDuration().toMillis());
+        assertEquals(60, settings.kickDelayTicks());
+        assertTrue(settings.setSpectator());
+        assertEquals("SURVIVAL", settings.resetGameMode());
+        assertEquals(StorageType.SQLITE, settings.storage().type());
+        assertEquals("hardcoreban_", settings.storage().tablePrefix());
+        assertEquals(2, settings.storage().poolSize());
+        assertEquals(7, reader.problems().size(), reader.problems().toString());
+    }
+
+    @Test
+    void readsLongDurationsWorldListsAndMysql() {
+        ConfigReader reader = new ConfigReader(source(
+                "ban-duration", "30d",
+                "worlds.hardcore-worlds", List.of("hc", "hc2"),
+                "worlds.include-dimensions", false,
+                "storage.type", "mariadb",
+                "storage.mysql.host", "db.example",
+                "storage.mysql.ssl", true,
+                "storage.mysql.password", "hunter2",
+                "storage.mysql.properties", Map.of("serverTimezone", "UTC"),
+                "storage.table-prefix", "hcb_"));
+        PaperSettings settings = PaperSettings.read(reader);
+        assertEquals(Duration.ofDays(30).toMillis(), settings.banDuration().toMillis());
+        assertTrue(settings.worlds().matches("hc2"));
+        assertFalse(settings.worlds().matches("hc_nether"));
+        StorageSettings storage = settings.storage();
+        assertEquals(StorageType.MYSQL, storage.type());
+        assertTrue(storage.ssl());
+        assertEquals(Map.of("serverTimezone", "UTC"), storage.properties());
+        assertEquals("hcb_active_bans", storage.table("active_bans"));
+        assertFalse(storage.describe().contains("hunter2"));
+        assertEquals(List.of(), reader.problems());
+    }
+
+    @Test
+    void noWorldsIsReported() {
+        ConfigReader reader = new ConfigReader(source("worlds.hardcore-worlds", List.of()));
+        PaperSettings.read(reader);
+        assertEquals(1, reader.problems().size());
+    }
+
+    @Test
+    void proxyRejectsSqliteAndClampsStaleness() {
+        ConfigReader reader = new ConfigReader(source(
+                "hardcore-servers", List.of("Hardcore"),
+                "storage.type", "sqlite",
+                "stale-after", "5s"));
+        ProxySettings settings = ProxySettings.read(reader);
+        assertEquals(StorageType.NONE, settings.storage().type());
+        assertTrue(settings.isHardcoreServer("hardcore"));
+        assertFalse(settings.isHardcoreServer("lobby"));
+        assertEquals(20_000, settings.staleAfterMs());
+        assertEquals(2, reader.problems().size(), reader.problems().toString());
+    }
+
+    @Test
+    void proxyWithMysql() {
+        ConfigReader reader = new ConfigReader(source(
+                "hardcore-servers", "hc",
+                "storage.type", "mysql",
+                "storage.refresh-interval-seconds", 5));
+        ProxySettings settings = ProxySettings.read(reader);
+        assertEquals(StorageType.MYSQL, settings.storage().type());
+        assertEquals(5_000, settings.storage().refreshIntervalMs());
+        assertEquals(120_000, settings.staleAfterMs());
+        assertTrue(settings.failClosed());
+        assertEquals(List.of(), reader.problems());
+    }
+
+    @Test
+    void readerAcceptsYamlishBooleans() {
+        ConfigReader reader = new ConfigReader(source("a", "yes", "b", "off", "c", 3.0, "d", 3.5));
+        assertTrue(reader.bool("a", false));
+        assertFalse(reader.bool("b", true));
+        assertEquals(3, reader.integer("c", 1, 0, 10));
+        assertEquals(1, reader.integer("d", 1, 0, 10));
+        assertEquals(1, reader.problems().size());
+    }
+}
