@@ -155,3 +155,46 @@ export function offlineUuid(name: string): string {
     const hex = hash.toString('hex');
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+
+// ------------------------------------------------------------------ the features environment
+
+/**
+ * Options for a test that only runs in the `features` environment (plugwrightTestFeatures):
+ * a second Paper 26.3 server with lives (2 of 2) and combat logging (mobs included) switched
+ * on, and the same 15 s bans ({@link BAN_SECONDS}). The other environments report these tests
+ * as skipped.
+ */
+export const FEATURES = { environments: ['features'] };
+
+/** Sets a value in HardcoreBan's config.yml through the helper plugin and reloads. */
+export async function setConfig(server: ServerWrapper, path: string, value: string): Promise<void> {
+    const reply = await server.execute(`hcbe2e config ${path} ${value}`);
+    if (!reply.includes(`e2e-config ${path}=${value}`)) {
+        throw new Error(`Could not set ${path}=${value}: ${reply}`);
+    }
+    const reload = await run(server, 'hcb reload');
+    if (!reload.includes('HardcoreBan reloaded')) {
+        throw new Error(`hcb reload failed: ${reload}`);
+    }
+}
+
+/** Gives the player exactly `lives` lives (1 = the next death bans). */
+export async function setLives(server: ServerWrapper, player: PlayerWrapper, lives: number): Promise<void> {
+    const reply = await run(server, `hcb lives ${player.username} set ${lives}`);
+    if (!reply.includes(`now has ${lives} of`)) {
+        throw new Error(`Could not set the lives of ${player.username}: ${reply}`);
+    }
+}
+
+/**
+ * "<stacks in the inventory> <item on the cursor> dropped=<item entities within 8 blocks>", as
+ * the server sees it.
+ */
+export async function serverInventory(server: ServerWrapper, player: PlayerWrapper): Promise<string> {
+    const reply = await run(server, `hcbe2e inv ${player.username}`);
+    const match = reply.match(/e2e-inv \S+ (\d+ \S+ dropped=\d+)/);
+    if (!match) {
+        throw new Error(`No inventory for ${player.username}: ${reply}`);
+    }
+    return match[1];
+}

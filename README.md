@@ -315,6 +315,7 @@ to this repository (`../plugwright`):
 
 ```bash
 ./gradlew :hardcoreban-backend:plugwrightTest          # Paper 26.3, every spec
+./gradlew :hardcoreban-backend:plugwrightTestFeatures  # Paper 26.3 with lives and combat log on
 ./gradlew :hardcoreban-backend:plugwrightTestFolia     # Folia 26.3 build 30, every spec
 ./gradlew :hardcoreban-backend:plugwrightTestSpigot -PspigotJar=/path/to/spigot-26.3.jar
 ```
@@ -338,9 +339,22 @@ and Spigot 26.3 alike, all seven cases pass:
 - operators are not exempt by default
 - staff in spectator mode are not switched to survival when they join
 
+A second Paper 26.3 server (`plugwrightTestFeatures`, ports 25587/25597; lives 2 of 2 and combat
+logging on, spectator mode switched on by the spec that needs it) runs five feature cases, which
+pass:
+
+- lives: the first death costs a life and the player plays on; the last one bans
+- spectator mode: the player stays online as a spectator, also across a relog, and is back in
+  survival when the time is up
+- `/hcb revive` lifts a death ban and the player can join again
+- leaving right after a mob hit counts as a death and bans
+- the ban menu: picking up, shift-clicking, swapping to the hotbar and dropping take nothing out
+
 Unit tests only (JUnit, MockBukkit on the 26.3 API):
 
-- everything under [Optional features](#optional-features); none of it has run on a real server
+- the other optional features (escalation, ranks, grace period, death-cause filters, the revive
+  item, displays, effects, webhooks, command hooks, PlaceholderAPI, Floodgate), and the features
+  above on Folia and Spigot
 - the Spigot action bar, boss bar and player-list name (the Spigot chat, kick and login-refusal
   texts did run on the real Spigot server)
 - Paper and Spigot 1.21.x, and Paper with Adventure 4: not run anywhere

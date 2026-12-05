@@ -186,6 +186,29 @@ def e2eConfig = providers.provider {
     text
 }
 
+// Section C features on a second Paper 26.3 server with its own config, outside the
+// plugwrightTest matrix so the death-ban specs keep the default config:
+//   ./gradlew :hardcoreban-backend:plugwrightTestFeatures
+// Lives (2 of 2) and combat logging (mobs included) are on; the specs switch spectator mode on
+// and off through the helper plugin. The feature specs are the features-*.spec.ts files; they
+// declare environments: ['features'], so the other environments list them as skipped.
+def featuresPort = (findProperty('e2eFeaturesPort') ?: '25587') as int
+def featuresRconPort = (findProperty('e2eFeaturesRconPort') ?: '25597') as int
+def e2eFeaturesConfig = providers.provider {
+    def text = e2eConfig.get()
+    ['lives:\n  enabled: false': 'lives:\n  enabled: true',
+     '  starting: 3\n': '  starting: 2\n',
+     '  max: 3\n': '  max: 2\n',
+     'combat-log:\n  enabled: false': 'combat-log:\n  enabled: true',
+     'include-mobs: false': 'include-mobs: true'].each { from, to ->
+        if (!text.contains(from)) {
+            throw new GradleException("e2e features config: '${from}' is no longer in src/main/resources/config.yml")
+        }
+        text = text.replace(from, to)
+    }
+    text
+}
+
 // Smoke environments, outside the plugwrightTest matrix. plugwright itself only downloads
 // Paper, so the server jar (and the version marker the provisioner checks) is staged into the
 // run directory first; the provisioner then keeps it. Both run the full e2e suite (narrow it
@@ -234,8 +257,8 @@ def download = { String url, File target, String expectedSha256 ->
     }
 }
 
-def stageE2eFiles = { files ->
-    files.file('plugins/HardcoreBan/config.yml', e2eConfig.get())
+def stageE2eFiles = { files, config = e2eConfig ->
+    files.file('plugins/HardcoreBan/config.yml', config.get())
     files.file('plugins/HcbE2E.jar', e2eHelperJar.get().archiveFile.get().asFile)
 }
 
@@ -251,6 +274,15 @@ plugwright {
             spec.rconPort.set(e2eRconPort)
             spec.jvmArgs.set(['-Xmx2G'])
             spec.writeFiles { files -> stageE2eFiles(files) }
+        }
+        envs.create('features', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            spec.minecraftVersion.set('26.3')
+            spec.includeInMatrix.set(false)
+            spec.acceptEula.set(true)
+            spec.port.set(featuresPort)
+            spec.rconPort.set(featuresRconPort)
+            spec.jvmArgs.set(['-Xmx2G'])
+            spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
         }
         envs.create('folia', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
             spec.minecraftVersion.set(foliaVersion)
@@ -355,3 +387,8 @@ def stageSpigotServer = tasks.register('stageSpigotServer') {
 
 tasks.matching { it.name == 'plugwrightProvisionFolia' }.configureEach { dependsOn stageFoliaServer }
 tasks.matching { it.name == 'plugwrightProvisionSpigot' }.configureEach { dependsOn stageSpigotServer }
+tasks.matching { it.name == 'plugwrightTestFeatures' }.configureEach {
+    if (!project.hasProperty('testFiles')) {
+        testFiles.set('features-')
+    }
+}
