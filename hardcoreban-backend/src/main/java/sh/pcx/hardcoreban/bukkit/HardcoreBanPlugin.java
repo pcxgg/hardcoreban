@@ -144,6 +144,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
         pluginCommand.setExecutor(command);
         pluginCommand.setTabCompleter(command);
         platform.enableAsyncCompletion(this, command, HardcoreBanCommand.LABELS);
+        startMetrics();
 
         getLogger().info("HardcoreBan " + getDescription().getVersion() + " enabled on "
                 + platform.type().displayName() + ", storage: "
@@ -171,6 +172,25 @@ public class HardcoreBanPlugin extends JavaPlugin {
             }
         } catch (LinkageError | RuntimeException e) {
             getLogger().warning("Could not register the PlaceholderAPI placeholders: " + e);
+        }
+    }
+
+    /** The plugin's id on bstats.org (https://bstats.org/plugin/bukkit/HardcoreBan/35905). */
+    private static final int BSTATS_ID = 35905;
+
+    /**
+     * Starts anonymous usage metrics. Server owners opt out for every plugin at once in
+     * {@code plugins/bStats/config.yml}; bStats reads that file itself.
+     *
+     * <p>Metrics are never worth a failed start, so anything that goes wrong here is only noted in
+     * the debug log. That includes bStats refusing to run from its original package, which is what
+     * happens in the unit tests, where the classes are not relocated.
+     */
+    private void startMetrics() {
+        try {
+            new org.bstats.bukkit.Metrics(this, BSTATS_ID);
+        } catch (LinkageError | RuntimeException e) {
+            log.debug("Usage metrics are off: " + e);
         }
     }
 

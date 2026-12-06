@@ -32,6 +32,7 @@ servers of a network.
 - [Velocity](#velocity)
 - [Storage](#storage)
 - [PlaceholderAPI](#placeholderapi)
+- [Metrics](#metrics)
 - [Building and testing](#building-and-testing)
 - [Support](#support)
 
@@ -277,6 +278,13 @@ With PlaceholderAPI installed: `%hardcoreban_<name>%` with `lives`, `max_lives`,
 (alive, banned, spectator), `time_remaining`, `time_remaining_seconds`, `ban_level`, `deaths`,
 `bans`, `last_cause`, `current_life`, `longest_life`, `lives_prefix`, and
 `top_<deaths|survival|bans>_<n>_name` / `_value`.
+
+## Metrics
+
+HardcoreBan uses [bStats](https://bstats.org/plugin/bukkit/HardcoreBan/35905) to collect anonymous
+usage statistics (server count, versions and so on). No personal or server-identifying data is
+collected. To opt out, set `enabled: false` in `plugins/bStats/config.yml`; that switches bStats
+off for every plugin on the server.
 
 ## Building and testing
 

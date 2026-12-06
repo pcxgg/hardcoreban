@@ -27,6 +27,7 @@ velocity = "3.4.0"
 # PlaceholderAPI, a soft dependency of the backend: compiled against, never shaded.
 placeholderapi = "2.12.2"
 hikari = "7.1.0"
+bstats = "3.2.1"
 # Bundled by Spigot and Paper; shaded (relocated) into the Velocity jar, which has no JDBC driver.
 mysql = "9.7.0"
 # Bundled by Spigot and Paper; test-only here.
@@ -49,6 +50,7 @@ mockbukkit = { module = "org.mockbukkit.mockbukkit:mockbukkit-v26.3", version.re
 placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+bstats = { module = "org.bstats:bstats-bukkit", version.ref = "bstats" }
 mysql = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
 sqlite = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }

@@ -62,6 +62,8 @@ dependencies {
     // Shaded. HikariCP comes with it and is relocated below; the JDBC drivers (sqlite-jdbc,
     // mysql-connector-j) and slf4j-api are part of every Spigot and Paper server.
     implementation project(':hardcoreban-common')
+    // Anonymous usage metrics. bStats refuses to run unless it is relocated (see shadowJar).
+    implementation libs.bstats
 
     paperCompileOnly libs.paper.api
     paperCompileOnly sourceSets.main.output
@@ -165,6 +167,7 @@ tasks.named('shadowJar', ShadowJar) {
         exclude(dependency('org.slf4j:slf4j-api'))
     }
     relocate 'com.zaxxer.hikari', 'sh.pcx.hardcoreban.lib.hikari'
+    relocate 'org.bstats', 'sh.pcx.hardcoreban.lib.bstats'
     mergeServiceFiles()
     exclude 'META-INF/maven/**', 'module-info.class', 'META-INF/versions/*/module-info.class'
 }
@@ -298,6 +301,8 @@ def download = { String url, File target, String expectedSha256 ->
 def stageE2eFiles = { files, config = e2eConfig ->
     files.file('plugins/HardcoreBan/config.yml', config.get())
     files.file('plugins/HcbE2E.jar', e2eHelperJar.get().archiveFile.get().asFile)
+    // Keep the throwaway e2e servers from reporting to bstats.org.
+    files.file('plugins/bStats/config.yml', 'enabled: false\n')
 }
 
 plugwright {

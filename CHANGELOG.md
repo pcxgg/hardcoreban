@@ -63,6 +63,7 @@ and the ban menu, which only add commands and are on.
 - The death kick ran inside the death event; it now runs on a later tick on the player's scheduler.
 
 ### Added
+- Anonymous usage metrics through bStats; opt out in `plugins/bStats/config.yml`.
 - Folia support (`folia-supported: true`) through a scheduler layer; Paper and Folia use native
   Adventure, Spigot a shaded and relocated adventure-platform-bukkit.
 - Commands `ban`, `unban`/`pardon`, `check`, `list`, `history`, `reload` and `info`, with tab
