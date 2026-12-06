@@ -356,7 +356,8 @@ public final class Enforcement implements BanService.Listener {
 
     /**
      * PlayerRespawnEvent (the player's thread): a player who lost a life but not their last
-     * one gets their game mode back if the server's hardcore mode made them a spectator.
+     * one, or whose ban ended while they were still dead, gets their game mode back if the
+     * server's hardcore mode made them a spectator.
      */
     public void onRespawn(Player player) {
         Optional<Ban> active = service().activeBan(player.getUniqueId());
@@ -366,6 +367,20 @@ public final class Enforcement implements BanService.Listener {
             plugin.scheduler().runForEntityLater(player, () -> {
                 if (player.isOnline() && isSpectatorBanned(player)) {
                     player.setGameMode(GameMode.SPECTATOR);
+                }
+            }, null, 1);
+            return;
+        }
+        if (active.isEmpty() && service().stats(player.getUniqueId()).map(PlayerStats::pluginSpectator)
+                .orElse(false)) {
+            // The ban is over but the player was still dead (they came back to the death screen,
+            // or the ban ended while they were on it), so restoreIfNeeded waited for this
+            // respawn. The server switches a hardcore respawn to spectator after this event.
+            respawnRestore.remove(player.getUniqueId());
+            plugin.scheduler().runForEntityLater(player, () -> {
+                if (player.isOnline()) {
+                    restoreIfNeeded(player);
+                    checkReturn(player);
                 }
             }, null, 1);
             return;
@@ -577,6 +592,12 @@ public final class Enforcement implements BanService.Listener {
         UUID uuid = player.getUniqueId();
         PlayerStats stats = service.stats(uuid).orElse(null);
         if (stats == null || !stats.pluginSpectator() || service.activeBan(uuid).isPresent()) {
+            return;
+        }
+        if (player.isDead()) {
+            // Still on the death screen. On a server in hardcore mode the respawn makes the
+            // player a spectator, whatever their game mode now, so the flag stays and
+            // onRespawn restores them once they are alive.
             return;
         }
         if (player.getGameMode() != GameMode.SPECTATOR) {

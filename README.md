@@ -302,6 +302,7 @@ to this repository (`../plugwright`):
 ```bash
 ./gradlew :hardcoreban-backend:plugwrightTest          # Paper 26.3, every spec
 ./gradlew :hardcoreban-backend:plugwrightTestFeatures  # Paper 26.3 with lives and combat log on
+./gradlew :hardcoreban-backend:plugwrightTestHardcore  # Paper 26.3 with hardcore=true in server.properties
 ./gradlew :hardcoreban-backend:plugwrightTestFolia     # Folia 26.3 build 30, every spec
 ./gradlew :hardcoreban-backend:plugwrightTestSpigot -PspigotJar=/path/to/spigot-26.3.jar
 ```
@@ -309,7 +310,7 @@ to this repository (`../plugwright`):
 Without `-PspigotJar` the Spigot task builds Spigot build 4665 with BuildTools build 201 once
 (needs git and network). The Folia jar and BuildTools are pinned to those builds and checked
 against their SHA-256. `-PtestFiles=<spec>` picks a single spec; ports are set with `-Pe2ePort`, `-Pe2eFoliaPort`,
-`-Pe2eSpigotPort` and the matching `...RconPort` properties. CI runs the unit tests only, not the
+`-Pe2eSpigotPort`, `-Pe2eHardcorePort` and the matching `...RconPort` properties. CI runs the unit tests only, not the
 e2e suites.
 
 ## Support

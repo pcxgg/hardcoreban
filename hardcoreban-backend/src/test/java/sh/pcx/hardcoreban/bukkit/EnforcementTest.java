@@ -145,7 +145,8 @@ class EnforcementTest extends PluginTestSupport {
         alice.setHealth(0);
         server.getScheduler().performTicks(60);
         assertFalse(alice.isOnline());
-        alice.setHealth(20);
+        // Respawned on the death screen before the kick, as the 1.1.x flow expects.
+        alice.respawn();
         lines(alice);
 
         plugin.enforcement().pardon(alice.getUniqueId(), "test", null);
@@ -157,6 +158,89 @@ class EnforcementTest extends PluginTestSupport {
         assertEquals(GameMode.SURVIVAL, alice.getGameMode());
         assertFalse(plugin.service().stats(alice.getUniqueId()).orElseThrow().pluginSpectator());
         assertTrue(lines(alice).contains("Your hardcore ban has expired. Your gamemode has been set to survival."));
+    }
+
+    @Test
+    void aPlayerKickedOnTheDeathScreenIsRestoredAfterTheHardcoreRespawn() {
+        PlayerMock alice = join("Alice");
+        alice.setHealth(0);
+        server.getScheduler().performTicks(60);
+        assertFalse(alice.isOnline());
+        plugin.enforcement().pardon(alice.getUniqueId(), "test", null);
+        alice.disconnect();
+
+        // Back while still dead: nothing is restored yet, or the hardcore respawn would undo it.
+        alice.reconnect();
+        server.getScheduler().performTicks(2);
+        assertTrue(alice.isDead());
+        assertTrue(plugin.service().stats(alice.getUniqueId()).orElseThrow().pluginSpectator());
+
+        respawnAsInHardcore(alice);
+
+        assertEquals(GameMode.SURVIVAL, alice.getGameMode());
+        assertFalse(plugin.service().stats(alice.getUniqueId()).orElseThrow().pluginSpectator());
+    }
+
+    @Test
+    void withoutSetSpectatorAPlayerKickedOnTheDeathScreenIsRestoredAfterTheHardcoreRespawn() throws Exception {
+        restartWithConfig(config -> config.replace("set-spectator: true", "set-spectator: false"));
+        awaitLoaded();
+        PlayerMock alice = join("Alice");
+        alice.setHealth(0);
+        server.getScheduler().performOneTick();
+        assertFalse(alice.isOnline());
+        assertEquals(GameMode.SURVIVAL, alice.getGameMode());
+        plugin.enforcement().pardon(alice.getUniqueId(), "test", null);
+        alice.disconnect();
+
+        alice.reconnect();
+        server.getScheduler().performTicks(2);
+        assertTrue(plugin.service().stats(alice.getUniqueId()).orElseThrow().pluginSpectator(),
+                "a dead player in survival is not done yet");
+
+        respawnAsInHardcore(alice);
+
+        assertEquals(GameMode.SURVIVAL, alice.getGameMode());
+        assertFalse(plugin.service().stats(alice.getUniqueId()).orElseThrow().pluginSpectator());
+    }
+
+    @Test
+    void aBanThatEndsOnTheDeathScreenRestoresAtTheRespawn() {
+        PlayerMock alice = join("Alice");
+        alice.setHealth(0);
+        // Pardoned before the kick, while Alice is still dead.
+        plugin.enforcement().pardon(alice.getUniqueId(), "test", null);
+        server.getScheduler().performTicks(61);
+        assertTrue(alice.isOnline());
+        assertEquals(GameMode.SPECTATOR, alice.getGameMode());
+
+        respawnAsInHardcore(alice);
+
+        assertEquals(GameMode.SURVIVAL, alice.getGameMode());
+    }
+
+    @Test
+    void aRespawnOnAServerWithoutHardcoreModeJustClearsTheFlag() {
+        PlayerMock alice = join("Alice");
+        alice.setHealth(0);
+        server.getScheduler().performTicks(60);
+        plugin.enforcement().pardon(alice.getUniqueId(), "test", null);
+        alice.disconnect();
+        alice.reconnect();
+        alice.setGameMode(GameMode.SURVIVAL);
+
+        alice.respawn();
+        server.getScheduler().performTicks(2);
+
+        assertEquals(GameMode.SURVIVAL, alice.getGameMode());
+        assertFalse(plugin.service().stats(alice.getUniqueId()).orElseThrow().pluginSpectator());
+    }
+
+    /** What a server with hardcore=true does when a dead player respawns: spectator after the event. */
+    private void respawnAsInHardcore(PlayerMock player) {
+        player.respawn();
+        player.setGameMode(GameMode.SPECTATOR);
+        server.getScheduler().performTicks(2);
     }
 
     @Test

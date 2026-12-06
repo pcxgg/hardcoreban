@@ -209,6 +209,13 @@ def e2eFeaturesConfig = providers.provider {
     text
 }
 
+// A Paper 26.3 server in vanilla hardcore mode (hardcore=true in server.properties), outside the
+// matrix, for the hardcore-*.spec.ts files (environments: ['hardcore']): there a respawn puts the
+// player into spectator, also after their ban has ended.
+//   ./gradlew :hardcoreban-backend:plugwrightTestHardcore
+def hardcorePort = (findProperty('e2eHardcorePort') ?: '25588') as int
+def hardcoreRconPort = (findProperty('e2eHardcoreRconPort') ?: '25598') as int
+
 // Smoke environments, outside the plugwrightTest matrix. plugwright itself only downloads
 // Paper, so the server jar (and the version marker the provisioner checks) is staged into the
 // run directory first; the provisioner then keeps it. Both run the full e2e suite (narrow it
@@ -283,6 +290,19 @@ plugwright {
             spec.rconPort.set(featuresRconPort)
             spec.jvmArgs.set(['-Xmx2G'])
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
+        }
+        envs.create('hardcore', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            spec.minecraftVersion.set('26.3')
+            spec.includeInMatrix.set(false)
+            spec.acceptEula.set(true)
+            spec.port.set(hardcorePort)
+            spec.rconPort.set(hardcoreRconPort)
+            spec.jvmArgs.set(['-Xmx2G'])
+            spec.writeFiles { files ->
+                stageE2eFiles(files)
+                // plugwright adds its own keys (port, RCON, online-mode) and keeps this one.
+                files.file('server.properties', 'hardcore=true\n')
+            }
         }
         envs.create('folia', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
             spec.minecraftVersion.set(foliaVersion)
@@ -390,5 +410,10 @@ tasks.matching { it.name == 'plugwrightProvisionSpigot' }.configureEach { depend
 tasks.matching { it.name == 'plugwrightTestFeatures' }.configureEach {
     if (!project.hasProperty('testFiles')) {
         testFiles.set('features-')
+    }
+}
+tasks.matching { it.name == 'plugwrightTestHardcore' }.configureEach {
+    if (!project.hasProperty('testFiles')) {
+        testFiles.set('hardcore-')
     }
 }
