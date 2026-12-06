@@ -1,26 +1,29 @@
 <p align="center">
-  <img src="images/BANNER.png" alt="HardcoreBan Banner" width="800">
+  <img src="images/BANNER.png" alt="HardcoreBan" width="800">
 </p>
 
 <p align="center">
-  <a href="https://github.com/pcxgg/HardcoreBan/actions/workflows/ci.yml"><img src="https://github.com/pcxgg/HardcoreBan/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/pcxgg/HardcoreBan/releases"><img src="https://img.shields.io/github/v/release/pcxgg/HardcoreBan?style=flat" alt="Latest Release"></a>
+  <a href="https://github.com/pcxgg/hardcoreban/actions/workflows/ci.yml"><img src="https://github.com/pcxgg/hardcoreban/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/pcxgg/hardcoreban/releases"><img src="https://img.shields.io/github/v/release/pcxgg/hardcoreban?style=flat" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Spigot%20%7C%20Paper%20%7C%20Folia-1.21%2B-blue" alt="Spigot, Paper and Folia 1.21+">
+  <img src="https://img.shields.io/badge/Java-21%2B-orange" alt="Java 21+">
 </p>
 
-HardcoreBan turns permanent hardcore death into a temporary ban. A player who dies in a hardcore
-world is put into spectator mode, kicked a moment later and kept out until the ban runs out; then
-they come back in survival. Everything beyond that (lives, escalating bans, spectating instead of
-being banned, revives, statistics, webhooks, a ban menu, a Velocity lobby redirect) is optional
-and off by default, so a fresh install behaves like 1.1.x.
+HardcoreBan makes death in a hardcore world cost something without ending the game for good. A
+player who dies is put into spectator mode, kicked a moment later and kept out until their ban
+runs out; then they come back in survival. Out of the box that is all it does: a timed death ban
+that works on a single server with no database to set up.
 
-Upgrading from 1.1.x? Read [Upgrading from 1.1.x](#upgrading-from-11x) first: the plugin, its jar
-and its data folder have new names.
+From there you can shape how harsh your server is: several lives, bans that grow with every death,
+spectating instead of being kicked, revives, combat-log punishment, ranks with their own rules,
+statistics, Discord webhooks and a Velocity plugin that keeps banned players off the hardcore
+servers of a network.
 
 ## Contents
 
+- [Downloads](#downloads)
 - [Platforms](#platforms)
 - [Installation](#installation)
-- [Upgrading from 1.1.x](#upgrading-from-11x)
 - [How it works](#how-it-works)
 - [Commands](#commands)
 - [Permissions](#permissions)
@@ -30,7 +33,18 @@ and its data folder have new names.
 - [Storage](#storage)
 - [PlaceholderAPI](#placeholderapi)
 - [Building and testing](#building-and-testing)
-- [What has been tested](#what-has-been-tested)
+- [Support](#support)
+
+## Downloads
+
+Every jar is attached to each [GitHub release](https://github.com/pcxgg/hardcoreban/releases).
+
+| Jar | Goes on | Needed when |
+|-----|---------|-------------|
+| `HardcoreBan-<version>.jar` | Spigot, Paper or Folia server | Always |
+| `HardcoreBan-Velocity-<version>.jar` | Velocity proxy | You run a network and want banned players stopped at the proxy |
+
+The SpigotMC page carries the server jar only; the Velocity jar is on GitHub.
 
 ## Platforms
 
@@ -38,16 +52,18 @@ One backend jar, `HardcoreBan-<version>.jar`, for Spigot, Paper and Folia. It pi
 and text layer at startup. A second jar, `HardcoreBan-Velocity-<version>.jar`, is for a Velocity
 proxy in front of the hardcore server.
 
-| Platform | Target versions | Run on a real server |
-|----------|-----------------|----------------------|
-| Paper | 1.21.1 to 26.3 | 26.3 (build 273): full e2e suite |
-| Folia | 1.21.x to 26.3 | 26.3 (build 30): full e2e suite |
-| Spigot | 1.21.1 to 26.3 | 26.3 (BuildTools 4665-Spigot-bed90fc-227878d): full e2e suite |
-| Velocity | 3.4.0 and later | not run on a real proxy (unit tests only) |
+| Platform | Versions | Tested on a real server |
+|----------|----------|-------------------------|
+| Paper | 1.21.1 to 26.3 | 26.3 |
+| Folia | 1.21.x to 26.3 | 26.3 |
+| Spigot | 1.21.1 to 26.3 | 26.3 |
+| Velocity | 3.4.0 and later | not yet (unit tests only) |
 
-"Full e2e suite" means the seven plugwright cases listed under
-[What has been tested](#what-has-been-tested). No 1.21.x or 26.1/26.2 server has been run; the
-jar is compiled against the 1.21.1 API so that it links on those versions, but that is untested.
+The core death-ban flow is run end to end on real Paper, Folia and Spigot 26.3 servers. Lives,
+spectator mode, `/hcb revive`, combat logging and the ban menu are also run on a real Paper 26.3
+server; the other optional features are covered by unit tests. Servers older than 26.3 have not
+been run: the jar is built against the 1.21.1 API so that it loads there. If something misbehaves
+on your version, please [open an issue](https://github.com/pcxgg/hardcoreban/issues).
 
 Requirements:
 
@@ -59,7 +75,7 @@ Requirements:
 
 ## Installation
 
-1. Download `HardcoreBan-<version>.jar` from the [releases](https://github.com/pcxgg/HardcoreBan/releases).
+1. Download `HardcoreBan-<version>.jar` (see [Downloads](#downloads)).
 2. Put it in the server's `plugins` folder and start the server once.
 3. Edit `plugins/HardcoreBan/config.yml`; at least `worlds.hardcore-worlds` and `ban-duration`.
 4. Run `/hardcoreban reload` (the `storage` section needs a restart).
@@ -69,38 +85,8 @@ The plugin does not switch the server to hardcore mode; set `hardcore=true` in
 
 For a proxy network, see [Velocity](#velocity).
 
-## Upgrading from 1.1.x
-
-- **Remove `HardcoreBan-Paper.jar`.** The plugin is now called `HardcoreBan`, so both would load.
-- **Data folder:** `plugins/HardcoreBan-Paper` becomes `plugins/HardcoreBan`. On first start the
-  old `config.yml` is copied over; the old folder is left alone and can be deleted afterwards.
-- **Config:** a 1.1.x `config.yml` is rewritten in the 2.0 layout. The original is kept as
-  `config.1.1.x-backup.yml`. Your duration, world, spectator, kick delay, game mode and database
-  settings are carried over; the old `messages:` section is moved to `messages.yml`. The console
-  lists every value it moved and anything it could not place.
-- **Database:** 1.1.x used MySQL only, so the upgraded config gets `storage.type: mysql` with your
-  old `database:` settings under `storage.mysql`. On first start the 1.1.x table
-  `hardcoreban_bans` is imported into the new tables (active bans stay active, expired ones go to
-  the history) and then renamed to `hardcoreban_bans_v1_backup`.
-- **Velocity:** replace the 1.1.x Velocity jar with `HardcoreBan-Velocity-<version>.jar`. Its
-  config (`plugins/hardcoreban-velocity/config.yml`) is upgraded the same way; `hardcore-server`
-  becomes the list `hardcore-servers`. The plugin-messaging channel between backend and proxy is
-  gone: both read the same database.
-
-Behaviour changes to be aware of:
-
-- Deaths in the Nether and End of a hardcore world now ban as well
-  (`worlds.include-dimensions: true`). Set it to `false` for the 1.1.x behaviour.
-- `hardcoreban.bypass` is no longer given to operators. Grant it explicitly.
-- Banned players are refused at login instead of being kicked after joining.
-- Only players HardcoreBan itself put into spectator mode are switched back on return; staff in
-  spectator mode are left alone.
-- Bans longer than about 24.8 days now work (1.1.x silently did nothing for them).
-- Removed commands: `clearall`, `debug`, `sql`, `directban`. `reset` still works, as an alias of
-  `unban`. The permissions `hardcoreban.sql`, `.clearall`, `.debug` and `.reset` are gone;
-  `hardcoreban.unban` replaces `.reset`.
-- Message placeholders are MiniMessage tags now (`<time>`); the old `{time}` form is still
-  understood.
+Upgrading from 1.1.x? The plugin, its jar and its data folder have new names, and your config and
+bans are migrated on first start. The steps are in the [changelog](CHANGELOG.md).
 
 ## How it works
 
@@ -297,8 +283,8 @@ With PlaceholderAPI installed: `%hardcoreban_<name>%` with `lives`, `max_lives`,
 ## Building and testing
 
 ```bash
-git clone https://github.com/pcxgg/HardcoreBan.git
-cd HardcoreBan
+git clone https://github.com/pcxgg/hardcoreban.git
+cd hardcoreban
 ./gradlew build
 ```
 
@@ -326,42 +312,16 @@ against their SHA-256. `-PtestFiles=<spec>` picks a single spec; ports are set w
 `-Pe2eSpigotPort` and the matching `...RconPort` properties. CI runs the unit tests only, not the
 e2e suites.
 
-## What has been tested
+## Support
 
-On real servers (plugwright, SQLite, default config with a 15 s ban), on Paper 26.3, Folia 26.3
-and Spigot 26.3 alike, all seven cases pass:
+Found a bug or want a feature? [Open an issue](https://github.com/pcxgg/hardcoreban/issues).
 
-- a death in the hardcore world: spectator, kick, refused at login, `/hcb unban`, back in survival
-- a death ban runs out on its own and the player is restored
-- `/hcb ban` kicks an online player, and a short ban expires
-- a death in the hardcore world's Nether is banned
-- `hardcoreban.bypass` players are not banned
-- operators are not exempt by default
-- staff in spectator mode are not switched to survival when they join
+HardcoreBan is free and open source. If it is useful on your server, a donation helps keep it
+maintained.
 
-A second Paper 26.3 server (`plugwrightTestFeatures`, ports 25587/25597; lives 2 of 2 and combat
-logging on, spectator mode switched on by the spec that needs it) runs five feature cases, which
-pass:
-
-- lives: the first death costs a life and the player plays on; the last one bans
-- spectator mode: the player stays online as a spectator, also across a relog, and is back in
-  survival when the time is up
-- `/hcb revive` lifts a death ban and the player can join again
-- leaving right after a mob hit counts as a death and bans
-- the ban menu: picking up, shift-clicking, swapping to the hotbar and dropping take nothing out
-
-Unit tests only (JUnit, MockBukkit on the 26.3 API):
-
-- the other optional features (escalation, ranks, grace period, death-cause filters, the revive
-  item, displays, effects, webhooks, command hooks, PlaceholderAPI, Floodgate), and the features
-  above on Folia and Spigot
-- the Spigot action bar, boss bar and player-list name (the Spigot chat, kick and login-refusal
-  texts did run on the real Spigot server)
-- Paper and Spigot 1.21.x, and Paper with Adventure 4: not run anywhere
-- the Velocity plugin: not run on a real proxy
-- MySQL: the storage tests ran against a local MariaDB 10.11; no server or proxy has been run on
-  MySQL
-- real Discord, PlaceholderAPI and Floodgate: stand-ins in tests
+<p align="center">
+  <a href="https://www.paypal.com/donate/?hosted_button_id=LU5GCGRG985YY"><img src="https://raw.githubusercontent.com/pcxgg/branding/main/hardcoreban/branding/DONATE.png" alt="Support development: donate with PayPal" width="300"></a>
+</p>
 
 ## License
 
