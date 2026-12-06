@@ -97,7 +97,7 @@ and the ban menu, which only add commands and are on.
 - Built with Gradle instead of Maven. Java 21 bytecode; building needs JDK 25.
 - Velocity plugin package renamed to `sh.pcx.hardcoreban.velocity`; its version comes from the
   build.
-- Project links moved to github.com/pcxgg/HardcoreBan.
+- Project links moved to https://github.com/pcxgg/hardcoreban.
 
 ### Tested
 - On real servers with plugwright (SQLite, default config): Paper 26.3, Folia 26.3 and Spigot 26.3

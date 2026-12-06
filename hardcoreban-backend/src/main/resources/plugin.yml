@@ -6,7 +6,7 @@ folia-supported: true
 softdepend: [PlaceholderAPI, floodgate]
 description: Temporarily bans players when they die in hardcore mode
 authors: [Reset64]
-website: https://github.com/pcxgg/HardcoreBan
+website: https://github.com/pcxgg/hardcoreban
 commands:
   hardcoreban:
     description: HardcoreBan commands

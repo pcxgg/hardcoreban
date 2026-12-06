@@ -40,7 +40,7 @@ import sh.pcx.hardcoreban.common.storage.UnavailableStorage;
         name = "HardcoreBan",
         version = BuildConstants.VERSION,
         description = "Keeps hardcore-banned players off the hardcore servers",
-        url = "https://github.com/pcxgg/HardcoreBan",
+        url = "https://github.com/pcxgg/hardcoreban",
         authors = {"PCX"})
 public final class HardcoreBanVelocity {
 
