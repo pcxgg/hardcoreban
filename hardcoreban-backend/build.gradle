@@ -47,6 +47,10 @@ repositories {
 sourceSets {
     paper
     spigot
+    // Unit tests of the spigot source set on the classpath it has on a Spigot server: the
+    // 1.21.1 spigot-api and the (unrelocated) Adventure 4 it shades, without MockBukkit, whose
+    // Paper 26.3 API brings Adventure 5. Run by the spigotTest task, part of `check`.
+    spigotTest
     // E2E-only helper plugin (never shipped), staged next to HardcoreBan on the e2e server.
     e2ePlugin
 }
@@ -71,6 +75,16 @@ dependencies {
     spigotImplementation libs.adventure.plain.spigot
 
     e2ePluginCompileOnly libs.spigot.api
+
+    spigotTestImplementation sourceSets.spigot.output
+    spigotTestImplementation sourceSets.main.output
+    spigotTestImplementation libs.spigot.api
+    spigotTestImplementation libs.adventure.platform.bukkit
+    spigotTestImplementation libs.adventure.minimessage.spigot
+    spigotTestImplementation libs.adventure.plain.spigot
+    spigotTestImplementation platform(libs.junit.bom)
+    spigotTestImplementation libs.junit.jupiter
+    spigotTestRuntimeOnly libs.junit.platform.launcher
 
     // Tests run on the NEWEST server API (Paper 26.3, Adventure 5), which is what MockBukkit
     // mocks, with the paper source set on the classpath (MockBukkit is detected as Paper).
@@ -102,6 +116,16 @@ tasks.named('compileTestJava') {
 tasks.named('test') {
     // sqlite-jdbc loads its native library through System.load.
     jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+def spigotTest = tasks.register('spigotTest', Test) {
+    description = 'Runs the unit tests of the Spigot text layer on spigot-api and Adventure 4.'
+    group = 'verification'
+    testClassesDirs = sourceSets.spigotTest.output.classesDirs
+    classpath = sourceSets.spigotTest.runtimeClasspath
+}
+tasks.named('check') {
+    dependsOn spigotTest
 }
 
 def pluginVersion = version

@@ -34,11 +34,46 @@ final class SpigotText implements Text {
             .useUnusualXRepeatedCharacterHexFormat()
             .build();
 
+    /**
+     * Where the Adventure output goes: adventure-platform-bukkit's audiences on a server, a fake
+     * in tests (BukkitAudiences needs a running CraftBukkit server).
+     */
+    interface Audiences {
+        Audience sender(CommandSender sender);
+
+        Audience player(Player player);
+
+        void close();
+
+        static Audiences of(BukkitAudiences audiences) {
+            return new Audiences() {
+                @Override
+                public Audience sender(CommandSender sender) {
+                    return audiences.sender(sender);
+                }
+
+                @Override
+                public Audience player(Player player) {
+                    return audiences.player(player);
+                }
+
+                @Override
+                public void close() {
+                    audiences.close();
+                }
+            };
+        }
+    }
+
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
-    private final BukkitAudiences audiences;
+    private final Audiences audiences;
 
     SpigotText(Plugin plugin) {
-        this.audiences = BukkitAudiences.create(plugin);
+        this(Audiences.of(BukkitAudiences.create(plugin)));
+    }
+
+    SpigotText(Audiences audiences) {
+        this.audiences = audiences;
     }
 
     private Component render(String template, Map<String, String> placeholders) {
