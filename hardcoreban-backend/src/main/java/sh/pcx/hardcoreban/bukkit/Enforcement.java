@@ -752,9 +752,15 @@ public final class Enforcement implements BanService.Listener {
                 "source", describe(ban));
     }
 
-    /** The ban's source, marked when it is served as a spectator: "death, spectator". */
-    public static String describe(Ban ban) {
-        return sourceName(ban.source()) + (ban.mode() == BanMode.SPECTATOR ? ", spectator" : "");
+    /**
+     * The ban's source in the configured language, marked when it is served as a spectator
+     * (source-spectator): "death, spectator".
+     */
+    public String describe(Ban ban) {
+        String source = sourceName(ban.source());
+        return ban.mode() == BanMode.SPECTATOR
+                ? plugin.text().plain(plugin.messages().get("source-spectator"), Messages.placeholders("source", source))
+                : source;
     }
 
     /**
@@ -798,12 +804,25 @@ public final class Enforcement implements BanService.Listener {
         return plugin.text().plain(plugin.messages().get(key), Map.of());
     }
 
-    /** A damage cause name for players: "LAVA" becomes "lava", "COMBAT_LOG" "combat log". */
-    public static String causeName(String cause) {
-        return cause == null ? "-" : cause.toLowerCase(Locale.ROOT).replace('_', ' ');
+    /**
+     * A damage cause for players, in the configured language (cause-*): "LAVA" is cause-lava.
+     * A cause without a message, such as one added by a newer server, is shown by its own name in
+     * lower case ("NEW_CAUSE" as "new cause").
+     */
+    public String causeName(String cause) {
+        if (cause == null) {
+            return "-";
+        }
+        String name = cause.toLowerCase(Locale.ROOT);
+        String key = "cause-" + name.replace('_', '-');
+        return plugin.messages().has(key) ? plugin.text().plain(plugin.messages().get(key), Map.of())
+                : name.replace('_', ' ');
     }
 
-    static String sourceName(BanSource source) {
-        return source.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+    /** What started a ban, in the configured language (source-*). */
+    public String sourceName(BanSource source) {
+        String key = "source-" + source.name().toLowerCase(Locale.ROOT).replace('_', '-');
+        return plugin.messages().has(key) ? plugin.text().plain(plugin.messages().get(key), Map.of())
+                : source.name().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 }

@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.entity.Player;
-import sh.pcx.hardcoreban.bukkit.Enforcement;
 import sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin;
 import sh.pcx.hardcoreban.bukkit.command.HardcoreBanCommand;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
@@ -78,7 +77,7 @@ public final class Placeholders {
             case "ban_level" -> String.valueOf(stats.banLevel());
             case "deaths" -> String.valueOf(stats.deaths());
             case "bans" -> String.valueOf(stats.bans());
-            case "last_cause" -> stats.lastDeathCause() == null ? "" : Enforcement.causeName(stats.lastDeathCause());
+            case "last_cause" -> stats.lastDeathCause() == null ? "" : plugin.enforcement().causeName(stats.lastDeathCause());
             case "current_life" -> ban.isPresent() || stats.currentSurvivalMs(now) <= 0 ? ""
                     : plugin.messages().duration(stats.currentSurvivalMs(now));
             case "longest_life" -> plugin.messages().duration(Leaderboards.longestLifeMs(stats, now, ban.isPresent()));

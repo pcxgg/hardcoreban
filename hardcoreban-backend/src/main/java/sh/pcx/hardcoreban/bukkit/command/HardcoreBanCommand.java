@@ -21,7 +21,6 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
-import sh.pcx.hardcoreban.bukkit.Enforcement;
 import sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin;
 import sh.pcx.hardcoreban.bukkit.bedrock.Bedrock;
 import sh.pcx.hardcoreban.bukkit.config.Messages;
@@ -274,7 +273,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         long now = service.now();
         for (Ban ban : bans.subList((page - 1) * PAGE_SIZE, Math.min(bans.size(), page * PAGE_SIZE))) {
             send(sender, "list-entry", "player", ban.name(), "time", plugin.messages().duration(ban.remainingMillis(now)),
-                    "source", Enforcement.describe(ban));
+                    "source", plugin.enforcement().describe(ban));
         }
     }
 
@@ -296,13 +295,13 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                         Ban ban = entry.ban();
                         send(sender, "history-entry",
                                 "date", date.format(Instant.ofEpochMilli(ban.createdAt())),
-                                "source", sourceName(ban.source()),
+                                "source", plugin.enforcement().sourceName(ban.source()),
                                 "duration", plugin.messages().duration(ban.durationMillis()),
                                 "status", status(entry, now));
                         DeathInfo death = ban.death();
                         if (death != null) {
                             send(sender, "history-death",
-                                    "cause", Enforcement.causeName(death.cause()),
+                                    "cause", plugin.enforcement().causeName(death.cause()),
                                     "world", death.world() == null ? "-" : death.world(),
                                     "x", String.valueOf((long) Math.floor(death.x())),
                                     "y", String.valueOf((long) Math.floor(death.y())),
@@ -537,7 +536,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         service.updateStats(player.getUniqueId(), player.getName(),
                 stats -> which.equals("actionbar") ? stats.withActionBar(on) : stats.withBossBar(on));
         send(sender, "display-changed", "display", plain(plugin.messages().get("display-name-" + which), Map.of()),
-                "state", state);
+                "state", plain(plugin.messages().get(on ? "state-on" : "state-off"), Map.of()));
         plugin.displays().refreshSoon(player);
     }
 
@@ -619,7 +618,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 "current", current > 0 ? plugin.messages().duration(current) : "-",
                 "longest", plugin.messages().duration(Leaderboards.longestLifeMs(stats, now, ban.isPresent())));
         if (stats.lastDeathAt() > 0) {
-            send(sender, "stats-last-death", "cause", Enforcement.causeName(stats.lastDeathCause()),
+            send(sender, "stats-last-death", "cause", plugin.enforcement().causeName(stats.lastDeathCause()),
                     "ago", plugin.messages().duration(Math.max(0, now - stats.lastDeathAt())));
         }
         whenDone(sender, service.deaths(target.uuid(), RECENT_LIVES), deaths -> {
@@ -632,7 +631,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 send(sender, "stats-life-entry",
                         "date", date.format(Instant.ofEpochMilli(death.diedAt())),
                         "survived", death.survivalMs() > 0 ? plugin.messages().duration(death.survivalMs()) : "-",
-                        "cause", Enforcement.causeName(death.death() == null ? null : death.death().cause()));
+                        "cause", plugin.enforcement().causeName(death.death() == null ? null : death.death().cause()));
             }
         });
     }
@@ -966,7 +965,4 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         plugin.text().send(sender, plugin.messages().get(key), Messages.placeholders(placeholders));
     }
 
-    private static String sourceName(BanSource source) {
-        return source.name().toLowerCase(Locale.ROOT).replace('_', ' ');
-    }
 }

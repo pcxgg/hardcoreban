@@ -142,7 +142,7 @@ revive-item-lore: "<gray>Revives a player who died in hardcore mode.<newline><gr
 revive-item-hint: "<yellow>To revive someone, hold this and use <white>/hcb revive <player></white>."
 # <player>, <amount>
 revive-item-given: "<green>Gave <white><player></white> <amount> revive item(s)."
-# <display>: action bar or boss bar, <state>: on or off
+# <display>: display-name-actionbar or display-name-bossbar, <state>: state-on or state-off
 display-changed: "<green>Your <display> is now <state>."
 # <display> in display-changed.
 display-name-actionbar: "action bar"
@@ -253,3 +253,54 @@ info-bedrock: "<yellow>Bedrock players (Floodgate): names start with <white>'<pr
 info-clock: "<yellow>Database clock offset: <white><offset></white>"
 # <error>
 info-error: "<red>Last database error: <error>"
+
+# <state> in display-changed.
+state-on: "on"
+state-off: "off"
+
+# What started a ban (<source> in list-entry, history-entry, kick and login messages).
+source-death: "death"
+source-combat-log: "combat log"
+source-admin: "admin"
+source-legacy: "1.1.x"
+source-other: "other"
+# A ban served online as a spectator. <source>: one of the names above
+source-spectator: "<source>, spectator"
+
+# Causes of death (<cause>), by Minecraft damage cause. A cause not listed here is shown by
+# its own name in lower case.
+cause-kill: "/kill"
+cause-world-border: "world border"
+cause-contact: "contact"
+cause-entity-attack: "attack"
+cause-entity-sweep-attack: "sweep attack"
+cause-projectile: "projectile"
+cause-suffocation: "suffocation"
+cause-fall: "fall damage"
+cause-fire: "fire"
+cause-fire-tick: "burning"
+cause-melting: "melting"
+cause-lava: "lava"
+cause-drowning: "drowning"
+cause-block-explosion: "block explosion"
+cause-entity-explosion: "explosion"
+cause-void: "the void"
+cause-lightning: "lightning"
+cause-suicide: "suicide"
+cause-starvation: "starvation"
+cause-poison: "poison"
+cause-magic: "magic"
+cause-wither: "wither"
+cause-falling-block: "falling block"
+cause-thorns: "thorns"
+cause-dragon-breath: "dragon's breath"
+cause-fly-into-wall: "flying into a wall"
+cause-hot-floor: "magma block"
+cause-campfire: "campfire"
+cause-cramming: "cramming"
+cause-dryout: "drying out"
+cause-freeze: "freezing"
+cause-sonic-boom: "sonic boom"
+cause-custom: "custom"
+cause-unknown: "unknown"
+cause-combat-log: "leaving in combat"
