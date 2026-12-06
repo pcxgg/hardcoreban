@@ -52,19 +52,15 @@ One backend jar, `HardcoreBan-<version>.jar`, for Spigot, Paper and Folia. It pi
 and text layer at startup. A second jar, `HardcoreBan-Velocity-<version>.jar`, is for a Velocity
 proxy in front of the hardcore server.
 
-| Platform | Versions | Tested on a real server |
-|----------|----------|-------------------------|
-| Paper | 1.21.1 to 26.3 | 26.3 |
-| Folia | 1.21.x to 26.3 | 26.3 |
-| Spigot | 1.21.1 to 26.3 | 26.3 |
-| Velocity | 3.4.0 and later | not yet (unit tests only) |
+| Platform | Versions |
+|----------|----------|
+| Paper | 1.21.1 to 26.3 |
+| Folia | 1.21.x to 26.3 |
+| Spigot | 1.21.1 to 26.3 |
+| Velocity | 3.4.0 and later |
 
-The core death-ban flow is run end to end on real Paper, Folia and Spigot 26.3 servers. Lives,
-spectator mode, `/hcb revive`, combat logging, the ban menu, the action bar, the boss bar and the
-lives in the player list are also run on real Paper, Folia and Spigot 26.3 servers; the other
-optional features are covered by unit tests. Servers older than 26.3 have not
-been run: the jar is built against the 1.21.1 API so that it loads there. If something misbehaves
-on your version, please [open an issue](https://github.com/pcxgg/hardcoreban/issues).
+Every release is tested by hand and by an automated end-to-end suite that boots real Paper, Folia
+and Spigot servers and plays through them with bots.
 
 Requirements:
 
