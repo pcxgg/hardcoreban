@@ -1,76 +1,70 @@
 [CENTER]
-[IMG]https://raw.githubusercontent.com/pcxgg/HardcoreBan/main/images/BANNER.png[/IMG]
+[IMG]https://raw.githubusercontent.com/pcxgg/branding/main/hardcoreban/branding/BANNER.png[/IMG]
 
-[SIZE=4]Temporary Death Bans for Hardcore Mode[/SIZE]
+[SIZE=4]Death has consequences, but the game goes on.[/SIZE]
 
-[IMG]https://img.shields.io/github/v/release/pcxgg/HardcoreBan?style=flat-square[/IMG]
+[IMG]https://img.shields.io/github/v/release/pcxgg/hardcoreban?style=flat-square[/IMG]
 [/CENTER]
 
-[SIZE=5][B]Overview[/B][/SIZE]
-HardcoreBan turns permanent hardcore death into a temporary ban. A player who dies in a hardcore world is put into spectator mode, kicked a moment later and kept out until the ban runs out; then they come back in survival. Everything else is optional and off by default, so a fresh install is a plain timed ban.
+[SIZE=5][B]What it is[/B][/SIZE]
+HardcoreBan makes death in a hardcore world cost something without ending the game for good. A player who dies is put into spectator mode, kicked a moment later and kept out until their ban runs out; then they come back in survival.
 
-[SIZE=5][B]Upgrading from 1.1.x[/B][/SIZE]
-[LIST]
-[*]Remove [B]HardcoreBan-Paper.jar[/B]: the plugin is now called HardcoreBan.
-[*]The data folder moves from plugins/HardcoreBan-Paper to plugins/HardcoreBan. The old config is copied over and upgraded automatically (backup: config.1.1.x-backup.yml), and the old database table is imported.
-[*]Nether and End deaths of a hardcore world now ban too (worlds.include-dimensions).
-[*]hardcoreban.bypass is no longer given to operators.
-[*]clearall, debug, sql and directban are gone; reset still works as an alias of unban.
-[/LIST]
-See the README on GitHub for the full upgrade notes.
+Out of the box that is all it does: a timed death ban that works on a single server with no database to set up. From there you decide how harsh your server is.
 
 [SIZE=5][B]Features[/B][/SIZE]
 [LIST]
-[*][B]Timed death bans[/B] - 30m, 12h, 7d, 2w or permanent; no more overflow on long bans
-[*][B]Several hardcore worlds[/B] - with their Nether and End, or every world
-[*][B]Refused at login[/B] - banned players never join; nothing hits the database on the main thread
-[*][B]Never loses a ban[/B] - kept in memory and on disk and retried while the database is down; fail-closed option
-[*][B]Spigot, Paper and Folia[/B] - one jar
-[*][B]SQLite or MySQL/MariaDB[/B] - SQLite needs no setup; MySQL to share bans between servers and a Velocity proxy
-[*][B]Velocity[/B] - keeps banned players off the hardcore servers, or sends them to a lobby
-[*][B]Ban history[/B] - cause, world, place, length, who lifted it and why
-[*][B]MiniMessage messages[/B] - English, plus machine-drafted German, Spanish, French, Italian and Polish
+[*][B]Timed death bans[/B] - any length from minutes to permanent, for one or several hardcore worlds and their Nether and End
+[*][B]Lives[/B] - several lives before a ban, with regeneration and an optional life for a kill
+[*][B]Escalating bans[/B] - each death bans longer, and the level drops again after a clean stretch
+[*][B]Spectate instead of being kicked[/B] - stay online and watch until the timer ends
+[*][B]Revives[/B] - a staff command and a craftable revive item players can use on each other
+[*][B]Combat logging, grace period and death filters[/B] - decide which deaths count
+[*][B]Ranks[/B] - their own ban lengths and lives by permission
+[*][B]Lives counter and countdown bars[/B] - action bar and boss bar, which players can switch off
+[*][B]Staff tools[/B] - ban menu, ban history with cause and place, statistics and top lists
+[*][B]Integrations[/B] - PlaceholderAPI, Discord webhooks, console command hooks, Floodgate names
+[*][B]Networks[/B] - a Velocity plugin stops banned players at the proxy or sends them to a lobby
+[*][B]Translations[/B] - English, plus German, Spanish, French, Italian and Polish
 [/LIST]
+Everything past the plain death ban is switched on in config.yml, feature by feature.
 
-[SIZE=5][B]Optional features[/B][/SIZE] (all off by default)
+[SIZE=5][B]Downloads[/B][/SIZE]
+The download on this page is the server plugin for Spigot, Paper and Folia.
 [LIST]
-[*]Lives, with regeneration and a life for the killer
-[*]Escalating ban lengths with decay
-[*]Spectate for the length of the ban instead of being kicked
-[*]/hcb revive and a revive item (default: Nether Star), with optional recipe and XP cost
-[*]Grace period for new players; choose which death causes count
-[*]Combat logging counts as a death
-[*]Action-bar lives counter and countdown boss bars
-[*]Rank-based ban lengths and lives
-[*]Statistics and top lists
-[*]Ban menu (/hcb gui)
-[*]Discord webhooks and console command hooks
-[*]PlaceholderAPI placeholders, Floodgate-aware names
-[*]Cosmetic lightning, lives prefix in the player list
+[*][B]HardcoreBan-<version>.jar[/B] - your Spigot, Paper or Folia server (this page)
+[*][B]HardcoreBan-Velocity-<version>.jar[/B] - optional, for a Velocity proxy: [URL='https://github.com/pcxgg/hardcoreban/releases']get it from GitHub Releases[/URL]
 [/LIST]
 
 [SIZE=5][B]Requirements[/B][/SIZE]
 [LIST]
-[*]Java 21+ (Minecraft 26.x servers need Java 25)
-[*]Spigot, Paper or Folia; built for 1.21.x to 26.3
-[*]Velocity 3.4.0+ (optional; needs MySQL or MariaDB shared with the backend servers)
+[*]Spigot, Paper or Folia, 1.21.1 to 26.3
+[*]Java 21 or newer (Minecraft 26.x servers need Java 25)
+[*]No database needed on a single server (SQLite is built in)
+[*]For a network: Velocity 3.4.0+ and a MySQL or MariaDB database shared by the proxy and the hardcore servers
 [*]Optional: PlaceholderAPI, Floodgate
 [/LIST]
+Tested end to end on real Paper, Folia and Spigot 26.3 servers. Older versions and the Velocity plugin have not been run on real servers yet; please report anything that misbehaves.
 
-[SIZE=5][B]Tested on[/B][/SIZE]
-Paper 26.3, Folia 26.3 and Spigot 26.3 pass the same automated end-to-end tests on real servers: death ban, spectator, kick, refusal at login, unban, expiry, Nether death, bypass. On Paper 26.3, lives, spectator mode, /hcb revive, combat logging and the ban menu are tested on a real server too. The other optional features, older 1.21.x servers, the Velocity plugin and MySQL have been covered by unit tests only so far; please report anything that misbehaves.
+[SIZE=5][B]Installation[/B][/SIZE]
+[LIST=1]
+[*]Put HardcoreBan-<version>.jar in your server's plugins folder and start the server once
+[*]Edit plugins/HardcoreBan/config.yml: at least the hardcore worlds and the ban length
+[*]Run /hcb reload
+[*]For a network: switch the hardcore servers to MySQL, put the Velocity jar on the proxy and point it at the same database
+[/LIST]
+Upgrading from 1.1.x? Your config and bans are migrated on first start; the steps are in the [URL='https://github.com/pcxgg/hardcoreban/blob/main/CHANGELOG.md']changelog[/URL].
 
 [SIZE=5][B]Commands[/B][/SIZE] (/hardcoreban, /hcb)
 [CODE]
 /hcb ban <player> <duration> [reason]   Ban a player
-/hcb unban <player> [reason]           Lift a ban (also: pardon, reset)
-/hcb check [player]                    Ban status
-/hcb list [page]                       Active bans
-/hcb history <player>                  Past bans
+/hcb unban <player> [reason]            Lift a ban (also: pardon)
+/hcb check [player]                     Ban status
+/hcb list [page]                        Active bans
+/hcb history <player>                   Past bans
 /hcb lives <player> [add|set|remove <n>]
 /hcb revive <player> [reason]
 /hcb reviveitem <player> [amount]
-/hcb gui [page]                        Ban menu
+/hcb gui [page]                         Ban menu
 /hcb stats [player]
 /hcb top <deaths|survival|bans> [page]
 /hcb display <actionbar|bossbar> <on|off>
@@ -89,36 +83,27 @@ hardcoreban.rank.<name>    Rank from the ranks section
 
 [SIZE=5][B]Configuration[/B][/SIZE]
 [CODE]
-ban-duration: "24h"
+ban-duration: "24h"          # 30m, 12h, 7d, 2w, permanent
 worlds:
   hardcore-worlds:
     - "world"
-  include-dimensions: true
-  affect-all-worlds: false
+  include-dimensions: true   # also the Nether and End of those worlds
 death:
   set-spectator: true
   kick-delay-ticks: 60
-reset-gamemode: "SURVIVAL"
-fail-closed: true
 storage:
-  type: "sqlite"   # or mysql
+  type: "sqlite"             # or mysql
 [/CODE]
-Every option is commented in config.yml.
-
-[SIZE=5][B]Installation[/B][/SIZE]
-[LIST=1]
-[*]Put HardcoreBan-<version>.jar in the plugins folder of your Spigot, Paper or Folia server
-[*]Start the server once and edit plugins/HardcoreBan/config.yml
-[*]Run /hcb reload
-[*]For Velocity: switch the backend servers to MySQL, put HardcoreBan-Velocity-<version>.jar on the proxy and point it at the same database
-[/LIST]
+Every option, including each optional feature, is commented in config.yml. The full guide is in the [URL='https://github.com/pcxgg/hardcoreban#readme']README on GitHub[/URL].
 
 [SIZE=5][B]Links[/B][/SIZE]
 [LIST]
-[*][URL='https://github.com/pcxgg/HardcoreBan']GitHub Repository[/URL]
-[*][URL='https://github.com/pcxgg/HardcoreBan/releases']Downloads[/URL]
-[*][URL='https://github.com/pcxgg/HardcoreBan/issues']Issue Tracker[/URL]
+[*][URL='https://github.com/pcxgg/hardcoreban']Source code and documentation[/URL]
+[*][URL='https://github.com/pcxgg/hardcoreban/releases']All downloads, including the Velocity plugin[/URL]
+[*][URL='https://github.com/pcxgg/hardcoreban/issues']Bug reports and feature requests[/URL]
 [/LIST]
 
-[SIZE=5][B]Support[/B][/SIZE]
-If you run into a problem or have a feature request, please open an issue on GitHub.
+[SIZE=5][B]Support development[/B][/SIZE]
+HardcoreBan is free and open source. If it is useful on your server, a donation helps keep it maintained.
+
+[CENTER][URL='https://www.paypal.com/donate/?hosted_button_id=LU5GCGRG985YY'][IMG]https://raw.githubusercontent.com/pcxgg/branding/main/hardcoreban/branding/DONATE.png[/IMG][/URL][/CENTER]
