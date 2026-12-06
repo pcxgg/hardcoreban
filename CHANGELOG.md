@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.0.0] - Unreleased
 
 A rewrite. One backend jar for Spigot, Paper and Folia, a Velocity jar for the proxy, SQLite by
-default, and a set of optional features that are all off by default.
+default, and a set of optional features that are off by default, except the statistics commands
+and the ban menu, which only add commands and are on.
 
 ### Breaking changes
 - The backend plugin is renamed from `HardcoreBan-Paper` to `HardcoreBan`. Remove the 1.1.x jar.
