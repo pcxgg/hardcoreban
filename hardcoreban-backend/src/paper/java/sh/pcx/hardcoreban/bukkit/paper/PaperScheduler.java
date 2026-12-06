@@ -131,7 +131,9 @@ final class PaperScheduler implements Scheduler {
         if (plugin.isEnabled()) {
             Tracked created = new Tracked(false);
             outstanding.add(created);
-            Runnable onRetired = retired == null ? null : () -> created.run(retired);
+            // Always given, so a task the server retires instead of running (the entity was
+            // removed) leaves the outstanding set and does not keep the entity reachable.
+            Runnable onRetired = () -> created.run(retired == null ? () -> { } : retired);
             try {
                 // A player who left counts as retired even where the entity is not removed yet,
                 // the same rule as on Spigot.
