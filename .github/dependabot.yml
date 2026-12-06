@@ -15,6 +15,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    ignore:
+      # Deliberately old: the backend compiles against the oldest supported server API (1.21.1),
+      # so the jar loads there; see gradle/libs.versions.toml. A bump would break that rule.
+      # The newer paper-api the tests run on (paper-test) shares the coordinates; it is moved by
+      # hand together with the MockBukkit fork, which mocks that exact version.
+      - dependency-name: "io.papermc.paper:paper-api"
+      - dependency-name: "org.spigotmc:spigot-api"
     groups:
       minor-and-patch:
         update-types:
