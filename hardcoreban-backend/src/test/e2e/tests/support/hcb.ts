@@ -159,12 +159,13 @@ export function offlineUuid(name: string): string {
 // ------------------------------------------------------------------ the features environment
 
 /**
- * Options for a test that only runs in the `features` environment (plugwrightTestFeatures):
- * a second Paper 26.3 server with lives (2 of 2) and combat logging (mobs included) switched
- * on, and the same 15 s bans ({@link BAN_SECONDS}). The other environments report these tests
- * as skipped.
+ * Options for a test that only runs in the features environments: a second Paper 26.3 server
+ * (plugwrightTestFeatures), Folia 26.3 (plugwrightTestFeaturesFolia) and Spigot 26.3
+ * (plugwrightTestFeaturesSpigot), each with lives (2 of 2) and combat logging (mobs included)
+ * switched on, and the same 15 s bans ({@link BAN_SECONDS}). The other environments report
+ * these tests as skipped.
  */
-export const FEATURES = { environments: ['features'] };
+export const FEATURES = { environments: ['features', 'featuresFolia', 'featuresSpigot'] };
 
 /** Sets a value in HardcoreBan's config.yml through the helper plugin and reloads. */
 export async function setConfig(server: ServerWrapper, path: string, value: string): Promise<void> {
@@ -191,7 +192,15 @@ export async function setLives(server: ServerWrapper, player: PlayerWrapper, liv
  * the server sees it.
  */
 export async function serverInventory(server: ServerWrapper, player: PlayerWrapper): Promise<string> {
-    const reply = await run(server, `hcbe2e inv ${player.username}`);
+    let reply = await run(server, `hcbe2e inv ${player.username}`);
+    // On Folia the snapshot is taken on the player's thread and fetched afterwards.
+    const pending = reply.match(/e2e-inv-pending (\d+)/);
+    if (pending) {
+        reply = await poll(async () => {
+            const result = await run(server, `hcbe2e invresult ${pending[1]}`);
+            return result.includes('e2e-inv-pending') ? undefined : result;
+        }, { timeout: 5_000, message: `no inventory snapshot of ${player.username}` });
+    }
     const match = reply.match(/e2e-inv \S+ (\d+ \S+ dropped=\d+)/);
     if (!match) {
         throw new Error(`No inventory for ${player.username}: ${reply}`);

@@ -262,6 +262,13 @@ def buildToolsBuild = 201
 def buildToolsSha256 = '81ed06f5ce5fb705b558bf9b3cc2c5c53cdd9742406c5338c452faa13a1e1c24'
 def spigotPort = (findProperty('e2eSpigotPort') ?: '25574') as int
 def spigotRconPort = (findProperty('e2eSpigotRconPort') ?: '25584') as int
+// The features specs on Folia and Spigot, with the features config:
+//   ./gradlew :hardcoreban-backend:plugwrightTestFeaturesFolia
+//   ./gradlew :hardcoreban-backend:plugwrightTestFeaturesSpigot   (-PspigotJar as above)
+def featuresFoliaPort = (findProperty('e2eFeaturesFoliaPort') ?: '25591') as int
+def featuresFoliaRconPort = (findProperty('e2eFeaturesFoliaRconPort') ?: '25601') as int
+def featuresSpigotPort = (findProperty('e2eFeaturesSpigotPort') ?: '25592') as int
+def featuresSpigotRconPort = (findProperty('e2eFeaturesSpigotRconPort') ?: '25602') as int
 
 def sha256 = { File file ->
     def digest = java.security.MessageDigest.getInstance('SHA-256')
@@ -349,38 +356,82 @@ plugwright {
                                            'bundler'])
             spec.writeFiles { files -> stageE2eFiles(files) }
         }
+        envs.create('featuresFolia', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            spec.minecraftVersion.set(foliaVersion)
+            spec.includeInMatrix.set(false)
+            spec.acceptEula.set(true)
+            spec.port.set(featuresFoliaPort)
+            spec.rconPort.set(featuresFoliaRconPort)
+            spec.jvmArgs.set(['-Xmx2G'])
+            spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.folia', 'cache', 'libraries'])
+            spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
+        }
+        envs.create('featuresSpigot', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            spec.minecraftVersion.set(spigotVersion)
+            spec.includeInMatrix.set(false)
+            spec.acceptEula.set(true)
+            spec.port.set(featuresSpigotPort)
+            spec.rconPort.set(featuresSpigotRconPort)
+            spec.jvmArgs.set(['-Xmx2G'])
+            spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.spigot', 'cache', 'libraries',
+                                           'bundler'])
+            spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
+        }
     }
 }
 
-def foliaRunDir = file('src/test/e2e/generated/folia/run')
+// The run directories of the environments on each server, which plugwright names after them.
+def foliaRunDirs = ['folia', 'featuresFolia'].collect { file("src/test/e2e/generated/${it}/run") }
+def spigotRunDirs = ['spigot', 'featuresSpigot'].collect { file("src/test/e2e/generated/${it}/run") }
+def staged = { List<File> runDirs, String markerName, String stamp ->
+    runDirs.every { runDir ->
+        def marker = new File(runDir, markerName)
+        new File(runDir, 'server.jar').isFile() && marker.isFile() && marker.text == stamp
+    }
+}
+def stageInto = { List<File> runDirs, File jar, String version, String markerName, String stamp ->
+    runDirs.each { runDir ->
+        runDir.mkdirs()
+        def target = new File(runDir, 'server.jar')
+        if (target.canonicalPath != jar.canonicalPath) {
+            target.bytes = jar.bytes
+        }
+        new File(runDir, '.minecraft-version').text = version
+        new File(runDir, markerName).text = stamp
+    }
+}
+
 def stageFoliaServer = tasks.register('stageFoliaServer') {
-    description = 'Downloads the pinned Folia build for the folia e2e environment'
-    def runDir = foliaRunDir
+    description = 'Downloads the pinned Folia build for the folia and featuresFolia e2e environments'
+    def runDirs = foliaRunDirs
     def version = foliaVersion
     def build = foliaBuild
     def expected = foliaSha256
     def stamp = "${version}-${build}"
-    outputs.upToDateWhen {
-        def marker = new File(runDir, '.folia')
-        new File(runDir, 'server.jar').isFile() && marker.isFile() && marker.text == stamp
-    }
+    outputs.upToDateWhen { staged(runDirs, '.folia', stamp) }
     doLast {
-        def api = "https://fill.papermc.io/v3/projects/folia/versions/${version}/builds/${build}"
-        def url = new groovy.json.JsonSlurper().parse(URI.create(api).toURL()).downloads['server:default'].url
-        runDir.mkdirs()
-        download(url, new File(runDir, 'server.jar'), expected)
-        new File(runDir, '.minecraft-version').text = version
-        new File(runDir, '.folia').text = stamp
+        // Downloaded once; a run directory that already has this build supplies the others.
+        File jar = runDirs.collect { new File(it, 'server.jar') }.find { candidate ->
+            def marker = new File(candidate.parentFile, '.folia')
+            candidate.isFile() && marker.isFile() && marker.text == stamp
+        }
+        if (jar == null) {
+            def api = "https://fill.papermc.io/v3/projects/folia/versions/${version}/builds/${build}"
+            def url = new groovy.json.JsonSlurper().parse(URI.create(api).toURL()).downloads['server:default'].url
+            runDirs[0].mkdirs()
+            jar = new File(runDirs[0], 'server.jar')
+            download(url, jar, expected)
+        }
+        stageInto(runDirs, jar, version, '.folia', stamp)
         logger.lifecycle("Staged Folia ${version} build ${build}")
     }
 }
 
-def spigotRunDir = file('src/test/e2e/generated/spigot/run')
 def spigotToolsDir = file('src/test/e2e/generated/spigot-buildtools')
 def spigotJarGiven = findProperty('spigotJar')?.toString()
 def stageSpigotServer = tasks.register('stageSpigotServer') {
-    description = 'Copies (-PspigotJar) or builds with BuildTools the Spigot jar for the spigot e2e environment'
-    def runDir = spigotRunDir
+    description = 'Copies (-PspigotJar) or builds with BuildTools the Spigot jar for the spigot e2e environments'
+    def runDirs = spigotRunDirs
     def toolsDir = spigotToolsDir
     def version = spigotVersion
     def build = spigotBuild
@@ -389,10 +440,7 @@ def stageSpigotServer = tasks.register('stageSpigotServer') {
     def stamp = "${version}-${build}"
     def given = spigotJarGiven
     def javaBin = new File(System.getProperty('java.home'), 'bin/java').absolutePath
-    outputs.upToDateWhen {
-        def marker = new File(runDir, '.spigot')
-        given == null && new File(runDir, 'server.jar').isFile() && marker.isFile() && marker.text == stamp
-    }
+    outputs.upToDateWhen { given == null && staged(runDirs, '.spigot', stamp) }
     doLast {
         // BuildTools names its output after the Minecraft version; the build number goes into
         // the copy kept here, so a different pinned build is never mistaken for this one.
@@ -421,17 +469,19 @@ def stageSpigotServer = tasks.register('stageSpigotServer') {
         if (!jar.isFile()) {
             throw new GradleException("Spigot server jar not found: ${jar}")
         }
-        runDir.mkdirs()
-        new File(runDir, 'server.jar').bytes = jar.bytes
-        new File(runDir, '.minecraft-version').text = version
-        new File(runDir, '.spigot').text = stamp
-        logger.lifecycle("Staged ${jar.name} for the spigot e2e environment")
+        stageInto(runDirs, jar, version, '.spigot', stamp)
+        logger.lifecycle("Staged ${jar.name} for the spigot e2e environments")
     }
 }
 
-tasks.matching { it.name == 'plugwrightProvisionFolia' }.configureEach { dependsOn stageFoliaServer }
-tasks.matching { it.name == 'plugwrightProvisionSpigot' }.configureEach { dependsOn stageSpigotServer }
-tasks.matching { it.name == 'plugwrightTestFeatures' }.configureEach {
+tasks.matching { it.name in ['plugwrightProvisionFolia', 'plugwrightProvisionFeaturesFolia'] }.configureEach {
+    dependsOn stageFoliaServer
+}
+tasks.matching { it.name in ['plugwrightProvisionSpigot', 'plugwrightProvisionFeaturesSpigot'] }.configureEach {
+    dependsOn stageSpigotServer
+}
+def featuresTests = ['plugwrightTestFeatures', 'plugwrightTestFeaturesFolia', 'plugwrightTestFeaturesSpigot']
+tasks.matching { it.name in featuresTests }.configureEach {
     if (!project.hasProperty('testFiles')) {
         testFiles.set('features-')
     }

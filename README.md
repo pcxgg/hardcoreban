@@ -60,8 +60,9 @@ proxy in front of the hardcore server.
 | Velocity | 3.4.0 and later | not yet (unit tests only) |
 
 The core death-ban flow is run end to end on real Paper, Folia and Spigot 26.3 servers. Lives,
-spectator mode, `/hcb revive`, combat logging and the ban menu are also run on a real Paper 26.3
-server; the other optional features are covered by unit tests. Servers older than 26.3 have not
+spectator mode, `/hcb revive`, combat logging, the ban menu, the action bar, the boss bar and the
+lives in the player list are also run on real Paper, Folia and Spigot 26.3 servers; the other
+optional features are covered by unit tests. Servers older than 26.3 have not
 been run: the jar is built against the 1.21.1 API so that it loads there. If something misbehaves
 on your version, please [open an issue](https://github.com/pcxgg/hardcoreban/issues).
 
@@ -305,12 +306,14 @@ to this repository (`../plugwright`):
 ./gradlew :hardcoreban-backend:plugwrightTestHardcore  # Paper 26.3 with hardcore=true in server.properties
 ./gradlew :hardcoreban-backend:plugwrightTestFolia     # Folia 26.3 build 30, every spec
 ./gradlew :hardcoreban-backend:plugwrightTestSpigot -PspigotJar=/path/to/spigot-26.3.jar
+./gradlew :hardcoreban-backend:plugwrightTestFeaturesFolia   # the feature specs on Folia 26.3
+./gradlew :hardcoreban-backend:plugwrightTestFeaturesSpigot  # the feature specs on Spigot 26.3
 ```
 
-Without `-PspigotJar` the Spigot task builds Spigot build 4665 with BuildTools build 201 once
+Without `-PspigotJar` the Spigot tasks build Spigot build 4665 with BuildTools build 201 once
 (needs git and network). The Folia jar and BuildTools are pinned to those builds and checked
 against their SHA-256. `-PtestFiles=<spec>` picks a single spec; ports are set with `-Pe2ePort`, `-Pe2eFoliaPort`,
-`-Pe2eSpigotPort`, `-Pe2eHardcorePort` and the matching `...RconPort` properties. CI runs the unit tests only, not the
+`-Pe2eSpigotPort`, `-Pe2eHardcorePort`, `-Pe2eFeaturesFoliaPort`, `-Pe2eFeaturesSpigotPort` and the matching `...RconPort` properties. CI runs the unit tests only, not the
 e2e suites.
 
 ## Support

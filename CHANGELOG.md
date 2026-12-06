@@ -103,9 +103,10 @@ default, and a set of optional features that are all off by default.
   each pass the same seven cases: death, spectator, kick, refusal at login, admin unban and
   return; expiry; admin ban and kick; a Nether death; bypass; operators not exempt; staff
   spectators left alone.
-- On a second Paper 26.3 server with lives and combat logging on: losing a life without a ban
-  and the ban at the last life; spectator mode (online, across a relog, restored at the end);
-  `/hcb revive`; a combat-log death; the ban menu keeping its items.
+- On a second Paper 26.3 server, and on Folia 26.3 and Spigot 26.3, with lives and combat logging
+  on: losing a life without a ban and the ban at the last life; spectator mode (online, across a
+  relog, restored at the end); `/hcb revive`; a combat-log death; the ban menu keeping its items;
+  the action-bar lives counter, the spectator boss bar and lives in the player list.
 - Unit and MockBukkit tests only: the other optional features, the Velocity plugin (not run on a
   real proxy), and MySQL (storage tests against a local MariaDB 10.11; no server or proxy was run on
   MySQL). No 1.21.x or 26.1/26.2 server was run.
