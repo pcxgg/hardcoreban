@@ -48,7 +48,7 @@ class ServerConnectListenerTest {
     Path dataFolder;
 
     private final Map<String, RegisteredServer> registered = Map.of(
-            "hardcore", server("hardcore"), "lobby", server("lobby"));
+            "hardcore", server("hardcore"), "lobby", server("lobby"), "survival", server("survival"));
     private final List<String> warnings = new ArrayList<>();
     private final List<BanService> services = new ArrayList<>();
     private final UUID alice = UUID.randomUUID();
@@ -157,6 +157,34 @@ class ServerConnectListenerTest {
         ServerPreConnectEvent event = new ServerPreConnectEvent(player, registered.get("hardcore"));
         listener.onServerPreConnect(event);
         return event;
+    }
+
+    /**
+     * A connection that another plugin redirected: the event was made for {@code original} and
+     * its result points at {@code result} by the time this listener (running last) sees it.
+     */
+    private ServerPreConnectEvent connectRedirected(ServerConnectListener listener, Player player, String original,
+                                                    String result) {
+        ServerPreConnectEvent event = new ServerPreConnectEvent(player, registered.get(original));
+        event.setResult(ServerPreConnectEvent.ServerResult.allowed(registered.get(result)));
+        listener.onServerPreConnect(event);
+        return event;
+    }
+
+    @Test
+    void theResultServerIsJudgedNotTheOriginalOne() {
+        // Asked for survival, but another plugin sends the player to the hardcore server.
+        ServerPreConnectEvent intoHardcore = connectRedirected(listener(""), player(null), "survival", "hardcore");
+        assertFalse(intoHardcore.getResult().isAllowed(), "the hardcore server is where the player would go");
+        assertEquals(List.of("disconnect"), calls);
+
+        // Asked for the hardcore server, but another plugin sends the player to survival.
+        calls.clear();
+        ServerPreConnectEvent outOfHardcore = connectRedirected(listener(""), player(null), "hardcore", "survival");
+        assertTrue(outOfHardcore.getResult().isAllowed());
+        assertEquals("survival", outOfHardcore.getResult().getServer().orElseThrow().getServerInfo().getName());
+        assertEquals(List.of(), calls, "nothing was refused");
+        assertEquals(List.of(), chat);
     }
 
     @Test
