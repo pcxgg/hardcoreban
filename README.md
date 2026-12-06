@@ -187,8 +187,9 @@ Messages are in `messages.yml` (MiniMessage). With `language` set to anything bu
 `messages_<language>.yml` is written to the folder on first use; keys it lacks fall back to
 English. The German, Spanish, French, Italian and Polish files were drafted by machine. Everything
 players and staff read comes from these files, including the help texts and the duration units
-(`unit-day` and so on); console log lines and the values passed to webhooks and command hooks stay
-in English. The Velocity plugin's few messages are in its own `config.yml`.
+(`unit-day` and so on); console log lines stay in English. The `{cause}` and `{source}`
+values passed to webhooks and command hooks follow the `language` setting, so a script that
+matches on them should be written for the language you use. The Velocity plugin's few messages are in its own `config.yml`.
 
 A value that cannot be used is replaced by its default and reported in the console and by
 `/hcb reload`; it never stops the plugin.
@@ -297,10 +298,10 @@ End-to-end tests boot a real server and drive it with bots. They need a plugwrig
 to this repository (`../plugwright`):
 
 ```bash
-./gradlew :hardcoreban-backend:plugwrightTest          # Paper 26.3, every spec
+./gradlew :hardcoreban-backend:plugwrightTest          # Paper 26.3, core specs
 ./gradlew :hardcoreban-backend:plugwrightTestFeatures  # Paper 26.3 with lives and combat log on
 ./gradlew :hardcoreban-backend:plugwrightTestHardcore  # Paper 26.3 with hardcore=true in server.properties
-./gradlew :hardcoreban-backend:plugwrightTestFolia     # Folia 26.3 build 30, every spec
+./gradlew :hardcoreban-backend:plugwrightTestFolia     # Folia 26.3 build 30, core specs
 ./gradlew :hardcoreban-backend:plugwrightTestSpigot -PspigotJar=/path/to/spigot-26.3.jar
 ./gradlew :hardcoreban-backend:plugwrightTestFeaturesFolia   # the feature specs on Folia 26.3
 ./gradlew :hardcoreban-backend:plugwrightTestFeaturesSpigot  # the feature specs on Spigot 26.3
