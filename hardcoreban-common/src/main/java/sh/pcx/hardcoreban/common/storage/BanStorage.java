@@ -1,7 +1,9 @@
 package sh.pcx.hardcoreban.common.storage;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.DeathRecord;
@@ -68,8 +70,17 @@ public interface BanStorage extends AutoCloseable {
         return loadPlayers();
     }
 
-    /** Inserts or replaces one player's row. */
-    void savePlayer(PlayerStats stats) throws StorageException;
+    /**
+     * Writes the {@code changed} fields of one player's row and leaves the others as they are in
+     * the database, so a change made on another server to another field is kept. A player
+     * without a row gets the whole of {@code stats}. Idempotent.
+     */
+    void savePlayer(PlayerStats stats, Set<PlayerStats.Field> changed) throws StorageException;
+
+    /** Writes every field of one player's row. */
+    default void savePlayer(PlayerStats stats) throws StorageException {
+        savePlayer(stats, EnumSet.allOf(PlayerStats.Field.class));
+    }
 
     /** Appends one death. Idempotent for the same {@code (uuid, diedAt)}. */
     void insertDeath(DeathRecord death) throws StorageException;

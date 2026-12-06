@@ -1,5 +1,8 @@
 package sh.pcx.hardcoreban.common.service;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.DeathRecord;
 import sh.pcx.hardcoreban.common.model.LiftType;
@@ -54,10 +57,20 @@ public sealed interface PendingOp {
         }
     }
 
-    record SavePlayer(PlayerStats stats) implements PendingOp {
+    /** @param changed the fields this change touched; only those are written over the row */
+    record SavePlayer(PlayerStats stats, Set<PlayerStats.Field> changed) implements PendingOp {
+        public SavePlayer {
+            changed = changed.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(changed));
+        }
+
+        /** Every field: the whole row. */
+        public SavePlayer(PlayerStats stats) {
+            this(stats, EnumSet.allOf(PlayerStats.Field.class));
+        }
+
         @Override
         public void apply(BanStorage storage) throws StorageException {
-            storage.savePlayer(stats);
+            storage.savePlayer(stats, changed);
         }
 
         @Override

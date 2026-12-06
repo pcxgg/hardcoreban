@@ -2,6 +2,7 @@ package sh.pcx.hardcoreban.common.storage;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.DeathRecord;
@@ -75,7 +76,7 @@ public final class UnavailableStorage implements BanStorage {
     }
 
     @Override
-    public void savePlayer(PlayerStats stats) throws StorageException {
+    public void savePlayer(PlayerStats stats, Set<PlayerStats.Field> changed) throws StorageException {
         throw failure();
     }
 

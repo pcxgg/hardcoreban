@@ -9,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanMode;
@@ -26,7 +28,8 @@ import sh.pcx.hardcoreban.common.model.PlayerStats;
 public final class PendingJournal {
 
     private static final int MAGIC = 0x48434232; // "HCB2"
-    private static final int FORMAT = 1;
+    /** 2 adds the changed fields to a player save; a format 1 save wrote the whole row. */
+    private static final int FORMAT = 2;
 
     private final Path file;
 
@@ -40,12 +43,13 @@ public final class PendingJournal {
             return ops;
         }
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
-            if (in.readInt() != MAGIC || in.readInt() != FORMAT) {
+            int format;
+            if (in.readInt() != MAGIC || (format = in.readInt()) < 1 || format > FORMAT) {
                 throw new IOException("unrecognised journal format");
             }
             int count = in.readInt();
             for (int i = 0; i < count; i++) {
-                ops.add(readOp(in));
+                ops.add(readOp(in, format));
             }
         }
         return ops;
@@ -108,6 +112,11 @@ public final class PendingJournal {
                 out.writeBoolean(s.returnPending());
                 writeNullableBoolean(out, s.actionBar());
                 writeNullableBoolean(out, s.bossBar());
+                int changed = 0;
+                for (PlayerStats.Field field : save.changed()) {
+                    changed |= 1 << field.ordinal();
+                }
+                out.writeInt(changed);
             }
             case PendingOp.InsertDeath insert -> {
                 out.writeByte(5);
@@ -131,7 +140,7 @@ public final class PendingJournal {
         }
     }
 
-    private static PendingOp readOp(DataInputStream in) throws IOException {
+    private static PendingOp readOp(DataInputStream in, int format) throws IOException {
         int kind = in.readByte();
         return switch (kind) {
             case 1 -> new PendingOp.InsertBan(readBan(in));
@@ -139,10 +148,23 @@ public final class PendingJournal {
                     readString(in), readString(in));
             case 3 -> new PendingOp.UpdateExpiry(readBan(in), in.readLong());
             // Arguments are evaluated left to right, matching the write order.
-            case 4 -> new PendingOp.SavePlayer(new PlayerStats(readUuid(in), readString(in), in.readInt(),
-                    in.readLong(), in.readInt(), in.readLong(), readString(in), in.readLong(), in.readLong(),
-                    in.readInt(), in.readInt(), in.readLong(), in.readBoolean(), in.readBoolean(),
-                    readNullableBoolean(in), readNullableBoolean(in)));
+            case 4 -> {
+                PlayerStats stats = new PlayerStats(readUuid(in), readString(in), in.readInt(),
+                        in.readLong(), in.readInt(), in.readLong(), readString(in), in.readLong(), in.readLong(),
+                        in.readInt(), in.readInt(), in.readLong(), in.readBoolean(), in.readBoolean(),
+                        readNullableBoolean(in), readNullableBoolean(in));
+                if (format < 2) {
+                    yield new PendingOp.SavePlayer(stats);
+                }
+                int mask = in.readInt();
+                Set<PlayerStats.Field> changed = EnumSet.noneOf(PlayerStats.Field.class);
+                for (PlayerStats.Field field : PlayerStats.Field.values()) {
+                    if ((mask & (1 << field.ordinal())) != 0) {
+                        changed.add(field);
+                    }
+                }
+                yield new PendingOp.SavePlayer(stats, changed);
+            }
             case 5 -> new PendingOp.InsertDeath(new DeathRecord(readUuid(in), readString(in), in.readLong(),
                     readDeath(in), readString(in), readString(in), in.readBoolean() ? readUuid(in) : null,
                     in.readBoolean(), in.readInt(), in.readBoolean(), in.readBoolean(), in.readLong()));

@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 import sh.pcx.hardcoreban.common.model.Ban;
@@ -118,9 +119,10 @@ final class FakeStorage implements BanStorage {
     }
 
     @Override
-    public synchronized void savePlayer(PlayerStats stats) throws StorageException {
+    public synchronized void savePlayer(PlayerStats stats, Set<PlayerStats.Field> changed) throws StorageException {
         write("savePlayer " + stats.name());
-        players.put(stats.uuid(), stats);
+        PlayerStats row = players.get(stats.uuid());
+        players.put(stats.uuid(), row == null ? stats : row.withFields(stats, changed));
         updatedAt.put(stats.uuid(), localClock.getAsLong() + clockSkewMs);
     }
 

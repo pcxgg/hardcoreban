@@ -351,7 +351,8 @@ public final class BanService {
         PlayerStats result;
         synchronized (lock) {
             PlayerStats current = players.get(uuid);
-            PlayerStats base = current != null ? current : PlayerStats.empty(uuid, name);
+            PlayerStats original = current != null ? current : PlayerStats.empty(uuid, name);
+            PlayerStats base = original;
             if (name != null && !name.equals(base.name())) {
                 base = base.withName(name);
             }
@@ -361,7 +362,9 @@ public final class BanService {
             }
             players.put(uuid, result);
             index(uuid, result.name());
-            enqueue(new PendingOp.SavePlayer(result));
+            // Only what this change touched is written, so another server's change to another
+            // field of the same player, not yet read into this cache, is not overwritten.
+            enqueue(new PendingOp.SavePlayer(result, result.changesFrom(original)));
         }
         wake();
         return result;
@@ -572,7 +575,8 @@ public final class BanService {
                     case PendingOp.UpdateExpiry update -> snapshot.computeIfPresent(update.ban().uuid(),
                             (uuid, ban) -> ban.createdAt() == update.ban().createdAt()
                                     ? ban.withExpiry(update.newExpiresAt()) : ban);
-                    case PendingOp.SavePlayer save -> statsSnapshot.put(save.stats().uuid(), save.stats());
+                    case PendingOp.SavePlayer save -> statsSnapshot.compute(save.stats().uuid(),
+                            (uuid, row) -> row == null ? save.stats() : row.withFields(save.stats(), save.changed()));
                     case PendingOp.InsertDeath ignored -> { }
                 }
             }

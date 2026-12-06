@@ -13,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -29,6 +30,8 @@ import sh.pcx.hardcoreban.common.model.HistoryEntry;
 import sh.pcx.hardcoreban.common.model.KnownPlayer;
 import sh.pcx.hardcoreban.common.model.LiftType;
 import sh.pcx.hardcoreban.common.model.PlayerStats;
+import sh.pcx.hardcoreban.common.service.BanService;
+import sh.pcx.hardcoreban.common.service.PluginLog;
 
 /** The behaviour every {@link BanStorage} backend must show; subclasses supply the database. */
 abstract class StorageContractTest {
@@ -243,6 +246,82 @@ abstract class StorageContractTest {
         assertEquals(full.withLives(1, 9_000),
                 rows.stream().filter(p -> p.uuid().equals(BOB)).findFirst().orElseThrow());
     }
+
+    @Test
+    void aSaveWritesOnlyTheChangedFields() throws Exception {
+        SqlBanStorage first = writer();
+        SqlBanStorage second = open(false);
+        second.init();
+        PlayerStats row = new PlayerStats(BOB, "Bob", 2, 5_000, 1, 6_000, "VOID", 7_000, 8_000, 4, 3, 1_000,
+                true, false, null, null);
+        first.savePlayer(row);
+
+        // Both servers start from the same copy; each changes a different field.
+        first.savePlayer(row.withLives(1, 9_000), EnumSet.of(PlayerStats.Field.LIVES));
+        second.savePlayer(row.withBossBar(Boolean.FALSE).withPluginSpectator(false),
+                EnumSet.of(PlayerStats.Field.BOSS_BAR, PlayerStats.Field.PLUGIN_SPECTATOR));
+
+        assertEquals(List.of(row.withLives(1, 9_000).withBossBar(Boolean.FALSE).withPluginSpectator(false)),
+                first.loadPlayers());
+    }
+
+    @Test
+    void aPartialSaveOfAPlayerWithoutARowWritesTheWholeRow() throws Exception {
+        SqlBanStorage storage = writer();
+        PlayerStats stats = PlayerStats.empty(ALICE, "Alice").withFirstJoin(1_000).withLives(2, 1_000);
+        storage.savePlayer(stats, EnumSet.of(PlayerStats.Field.LIVES));
+        assertEquals(List.of(stats), storage.loadPlayers());
+        // Unset lives and empty display choices are written as NULL and read back the same.
+        storage.savePlayer(stats.withLives(PlayerStats.UNSET, 2_000).withActionBar(Boolean.TRUE).withActionBar(null),
+                EnumSet.of(PlayerStats.Field.LIVES, PlayerStats.Field.ACTION_BAR));
+        assertEquals(List.of(stats.withLives(PlayerStats.UNSET, 2_000)), storage.loadPlayers());
+    }
+
+    @Test
+    void twoServersChangingOnePlayerThroughTheirCachesKeepBothChanges() throws Exception {
+        writer().savePlayer(PlayerStats.empty(ALICE, "Alice").withFirstJoin(1_000));
+        // Long refresh interval: neither server reads the other's change before writing its own.
+        BanService.Options options = new BanService.Options(false, 600_000, 10_000, 0);
+        BanService first = new BanService(open(false), Runnable::run, System::currentTimeMillis, QUIET, options,
+                true, null);
+        BanService second = new BanService(open(false), Runnable::run, System::currentTimeMillis, QUIET, options,
+                true, null);
+        try {
+            first.start();
+            second.start();
+            assertTrue(first.isKnown() && second.isKnown());
+
+            first.updateStats(ALICE, "Alice", stats -> stats.withLives(1, 5_000));
+            second.updateStats(ALICE, "Alice", stats -> stats.withBossBar(Boolean.FALSE));
+            assertEquals(0, first.status().pendingWrites());
+            assertEquals(0, second.status().pendingWrites());
+
+            assertEquals(List.of(PlayerStats.empty(ALICE, "Alice").withFirstJoin(1_000).withLives(1, 5_000)
+                    .withBossBar(Boolean.FALSE)), writer().loadPlayers());
+        } finally {
+            first.close();
+            second.close();
+        }
+    }
+
+    private static final PluginLog QUIET = new PluginLog() {
+        @Override
+        public void info(String message) {
+        }
+
+        @Override
+        public void warn(String message) {
+        }
+
+        @Override
+        public void error(String message, Throwable error) {
+            throw new AssertionError(message, error);
+        }
+
+        @Override
+        public void debug(String message) {
+        }
+    };
 
     @Test
     void playerRowsCanBeReadByChangeTime() throws Exception {

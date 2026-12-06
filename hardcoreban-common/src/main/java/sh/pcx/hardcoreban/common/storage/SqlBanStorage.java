@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import sh.pcx.hardcoreban.common.config.StorageSettings;
@@ -397,43 +398,16 @@ public final class SqlBanStorage implements BanStorage {
     }
 
     @Override
-    public void savePlayer(PlayerStats stats) throws StorageException {
+    public void savePlayer(PlayerStats stats, Set<PlayerStats.Field> changed) throws StorageException {
         try (Connection connection = connection()) {
             connection.setAutoCommit(false);
             try {
-                try (PreparedStatement delete = connection.prepareStatement(
-                        "DELETE FROM " + players + " WHERE uuid = ?")) {
-                    delete.setString(1, stats.uuid().toString());
-                    delete.executeUpdate();
-                }
-                try (PreparedStatement insert = connection.prepareStatement(
-                        "INSERT INTO " + players + " (uuid, player_name, lives, lives_updated_at, ban_level,"
-                                + " last_death_at, last_death_cause, life_started_at, longest_survival_ms, deaths,"
-                                + " bans, first_join_at, plugin_spectator, return_pending, show_actionbar,"
-                                + " show_bossbar, updated_at)"
-                                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
-                    insert.setString(1, stats.uuid().toString());
-                    insert.setString(2, clip(stats.name(), 36));
-                    if (stats.lives() == PlayerStats.UNSET) {
-                        insert.setNull(3, Types.INTEGER);
-                    } else {
-                        insert.setInt(3, stats.lives());
-                    }
-                    insert.setLong(4, stats.livesUpdatedAt());
-                    insert.setInt(5, stats.banLevel());
-                    insert.setLong(6, stats.lastDeathAt());
-                    insert.setString(7, clip(stats.lastDeathCause(), 64));
-                    insert.setLong(8, stats.lifeStartedAt());
-                    insert.setLong(9, stats.longestSurvivalMs());
-                    insert.setInt(10, stats.deaths());
-                    insert.setInt(11, stats.bans());
-                    insert.setLong(12, stats.firstJoinAt());
-                    insert.setInt(13, stats.pluginSpectator() ? 1 : 0);
-                    insert.setInt(14, stats.returnPending() ? 1 : 0);
-                    setNullableBoolean(insert, 15, stats.actionBar());
-                    setNullableBoolean(insert, 16, stats.bossBar());
-                    insert.setLong(17, clock(connection));
-                    insert.executeUpdate();
+                long now = clock(connection);
+                // Only the fields this change touched: the rest of the row may hold a newer
+                // change from another server that this server's cache has not read yet.
+                int updated = updatePlayer(connection, stats, changed, now);
+                if (updated == 0) {
+                    insertPlayer(connection, stats, now);
                 }
                 connection.commit();
             } catch (SQLException e) {
@@ -444,6 +418,130 @@ public final class SqlBanStorage implements BanStorage {
             }
         } catch (SQLException e) {
             throw failure("save player data of " + stats.name(), e);
+        }
+    }
+
+    /** UPDATE of the changed fields; the number of rows found (0 when the player has no row). */
+    private int updatePlayer(Connection connection, PlayerStats stats, Set<PlayerStats.Field> changed, long now)
+            throws SQLException {
+        List<String> columns = new ArrayList<>();
+        List<SqlValue> values = new ArrayList<>();
+        for (PlayerStats.Field field : changed) {
+            switch (field) {
+                case NAME -> {
+                    columns.add("player_name");
+                    values.add((p, i) -> p.setString(i, clip(stats.name(), 36)));
+                }
+                case LIVES -> {
+                    columns.add("lives");
+                    values.add((p, i) -> setLives(p, i, stats));
+                    columns.add("lives_updated_at");
+                    values.add((p, i) -> p.setLong(i, stats.livesUpdatedAt()));
+                }
+                case BAN_LEVEL -> {
+                    columns.add("ban_level");
+                    values.add((p, i) -> p.setInt(i, stats.banLevel()));
+                }
+                case LAST_DEATH -> {
+                    columns.add("last_death_at");
+                    values.add((p, i) -> p.setLong(i, stats.lastDeathAt()));
+                    columns.add("last_death_cause");
+                    values.add((p, i) -> p.setString(i, clip(stats.lastDeathCause(), 64)));
+                }
+                case LIFE_STARTED_AT -> {
+                    columns.add("life_started_at");
+                    values.add((p, i) -> p.setLong(i, stats.lifeStartedAt()));
+                }
+                case LONGEST_SURVIVAL -> {
+                    columns.add("longest_survival_ms");
+                    values.add((p, i) -> p.setLong(i, stats.longestSurvivalMs()));
+                }
+                case DEATHS -> {
+                    columns.add("deaths");
+                    values.add((p, i) -> p.setInt(i, stats.deaths()));
+                }
+                case BANS -> {
+                    columns.add("bans");
+                    values.add((p, i) -> p.setInt(i, stats.bans()));
+                }
+                case FIRST_JOIN -> {
+                    columns.add("first_join_at");
+                    values.add((p, i) -> p.setLong(i, stats.firstJoinAt()));
+                }
+                case PLUGIN_SPECTATOR -> {
+                    columns.add("plugin_spectator");
+                    values.add((p, i) -> p.setInt(i, stats.pluginSpectator() ? 1 : 0));
+                }
+                case RETURN_PENDING -> {
+                    columns.add("return_pending");
+                    values.add((p, i) -> p.setInt(i, stats.returnPending() ? 1 : 0));
+                }
+                case ACTION_BAR -> {
+                    columns.add("show_actionbar");
+                    values.add((p, i) -> setNullableBoolean(p, i, stats.actionBar()));
+                }
+                case BOSS_BAR -> {
+                    columns.add("show_bossbar");
+                    values.add((p, i) -> setNullableBoolean(p, i, stats.bossBar()));
+                }
+            }
+        }
+        StringBuilder sql = new StringBuilder("UPDATE ").append(players).append(" SET ");
+        for (String column : columns) {
+            sql.append(column).append(" = ?, ");
+        }
+        sql.append("updated_at = ? WHERE uuid = ?");
+        try (PreparedStatement update = connection.prepareStatement(sql.toString())) {
+            int index = 1;
+            for (SqlValue value : values) {
+                value.set(update, index++);
+            }
+            update.setLong(index++, now);
+            update.setString(index, stats.uuid().toString());
+            return update.executeUpdate();
+        }
+    }
+
+    private void insertPlayer(Connection connection, PlayerStats stats, long now) throws SQLException {
+        try (PreparedStatement insert = connection.prepareStatement(
+                "INSERT INTO " + players + " (uuid, player_name, lives, lives_updated_at, ban_level,"
+                        + " last_death_at, last_death_cause, life_started_at, longest_survival_ms, deaths,"
+                        + " bans, first_join_at, plugin_spectator, return_pending, show_actionbar,"
+                        + " show_bossbar, updated_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+            insert.setString(1, stats.uuid().toString());
+            insert.setString(2, clip(stats.name(), 36));
+            setLives(insert, 3, stats);
+            insert.setLong(4, stats.livesUpdatedAt());
+            insert.setInt(5, stats.banLevel());
+            insert.setLong(6, stats.lastDeathAt());
+            insert.setString(7, clip(stats.lastDeathCause(), 64));
+            insert.setLong(8, stats.lifeStartedAt());
+            insert.setLong(9, stats.longestSurvivalMs());
+            insert.setInt(10, stats.deaths());
+            insert.setInt(11, stats.bans());
+            insert.setLong(12, stats.firstJoinAt());
+            insert.setInt(13, stats.pluginSpectator() ? 1 : 0);
+            insert.setInt(14, stats.returnPending() ? 1 : 0);
+            setNullableBoolean(insert, 15, stats.actionBar());
+            setNullableBoolean(insert, 16, stats.bossBar());
+            insert.setLong(17, now);
+            // Two servers inserting the same new player at once: the second fails on the
+            // primary key and its write is retried, which then updates the row.
+            insert.executeUpdate();
+        }
+    }
+
+    /** One parameter of a statement built at run time. */
+    private interface SqlValue {
+        void set(PreparedStatement statement, int index) throws SQLException;
+    }
+
+    private static void setLives(PreparedStatement statement, int index, PlayerStats stats) throws SQLException {
+        if (stats.lives() == PlayerStats.UNSET) {
+            statement.setNull(index, Types.INTEGER);
+        } else {
+            statement.setInt(index, stats.lives());
         }
     }
 

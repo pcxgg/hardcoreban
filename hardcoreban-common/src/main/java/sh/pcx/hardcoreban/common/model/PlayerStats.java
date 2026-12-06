@@ -1,5 +1,8 @@
 package sh.pcx.hardcoreban.common.model;
 
+import java.util.EnumSet;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -33,6 +36,80 @@ public record PlayerStats(UUID uuid, String name, int lives, long livesUpdatedAt
                           Boolean bossBar) {
 
     public static final int UNSET = -1;
+
+    /**
+     * The parts of a player's row that change together. Storage writes only the parts a change
+     * touched, so two servers changing different parts of one player both keep their change.
+     */
+    public enum Field {
+        NAME, LIVES, BAN_LEVEL, LAST_DEATH, LIFE_STARTED_AT, LONGEST_SURVIVAL, DEATHS, BANS, FIRST_JOIN,
+        PLUGIN_SPECTATOR, RETURN_PENDING, ACTION_BAR, BOSS_BAR
+    }
+
+    /** The fields in which this differs from {@code before}. */
+    public Set<Field> changesFrom(PlayerStats before) {
+        Set<Field> changed = EnumSet.noneOf(Field.class);
+        if (!Objects.equals(name, before.name)) {
+            changed.add(Field.NAME);
+        }
+        if (lives != before.lives || livesUpdatedAt != before.livesUpdatedAt) {
+            changed.add(Field.LIVES);
+        }
+        if (banLevel != before.banLevel) {
+            changed.add(Field.BAN_LEVEL);
+        }
+        if (lastDeathAt != before.lastDeathAt || !Objects.equals(lastDeathCause, before.lastDeathCause)) {
+            changed.add(Field.LAST_DEATH);
+        }
+        if (lifeStartedAt != before.lifeStartedAt) {
+            changed.add(Field.LIFE_STARTED_AT);
+        }
+        if (longestSurvivalMs != before.longestSurvivalMs) {
+            changed.add(Field.LONGEST_SURVIVAL);
+        }
+        if (deaths != before.deaths) {
+            changed.add(Field.DEATHS);
+        }
+        if (bans != before.bans) {
+            changed.add(Field.BANS);
+        }
+        if (firstJoinAt != before.firstJoinAt) {
+            changed.add(Field.FIRST_JOIN);
+        }
+        if (pluginSpectator != before.pluginSpectator) {
+            changed.add(Field.PLUGIN_SPECTATOR);
+        }
+        if (returnPending != before.returnPending) {
+            changed.add(Field.RETURN_PENDING);
+        }
+        if (!Objects.equals(actionBar, before.actionBar)) {
+            changed.add(Field.ACTION_BAR);
+        }
+        if (!Objects.equals(bossBar, before.bossBar)) {
+            changed.add(Field.BOSS_BAR);
+        }
+        return changed;
+    }
+
+    /** This with {@code fields} taken from {@code source} (the same player). */
+    public PlayerStats withFields(PlayerStats source, Set<Field> fields) {
+        return new PlayerStats(uuid,
+                fields.contains(Field.NAME) ? source.name : name,
+                fields.contains(Field.LIVES) ? source.lives : lives,
+                fields.contains(Field.LIVES) ? source.livesUpdatedAt : livesUpdatedAt,
+                fields.contains(Field.BAN_LEVEL) ? source.banLevel : banLevel,
+                fields.contains(Field.LAST_DEATH) ? source.lastDeathAt : lastDeathAt,
+                fields.contains(Field.LAST_DEATH) ? source.lastDeathCause : lastDeathCause,
+                fields.contains(Field.LIFE_STARTED_AT) ? source.lifeStartedAt : lifeStartedAt,
+                fields.contains(Field.LONGEST_SURVIVAL) ? source.longestSurvivalMs : longestSurvivalMs,
+                fields.contains(Field.DEATHS) ? source.deaths : deaths,
+                fields.contains(Field.BANS) ? source.bans : bans,
+                fields.contains(Field.FIRST_JOIN) ? source.firstJoinAt : firstJoinAt,
+                fields.contains(Field.PLUGIN_SPECTATOR) ? source.pluginSpectator : pluginSpectator,
+                fields.contains(Field.RETURN_PENDING) ? source.returnPending : returnPending,
+                fields.contains(Field.ACTION_BAR) ? source.actionBar : actionBar,
+                fields.contains(Field.BOSS_BAR) ? source.bossBar : bossBar);
+    }
 
     public static PlayerStats empty(UUID uuid, String name) {
         return new PlayerStats(uuid, name, UNSET, 0, 0, 0, null, 0, 0, 0, 0, 0, false, false, null, null);

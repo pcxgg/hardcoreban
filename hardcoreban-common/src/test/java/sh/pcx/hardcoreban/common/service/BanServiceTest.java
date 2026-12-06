@@ -199,6 +199,32 @@ class BanServiceTest {
         assertTrue(events.isEmpty(), events.toString());
     }
 
+    /**
+     * A queued player save only covers the fields it changed: a refresh keeps another server's
+     * newer value of the other fields, and so does the save once it reaches the database.
+     */
+    @Test
+    void aQueuedPlayerSaveKeepsAnotherServersChangeToOtherFields() {
+        storage.putPlayerFromElsewhere(PlayerStats.empty(ALICE, "Alice"));
+        BanService service = started();
+        storage.writesDown = true;
+        service.updateStats(ALICE, "Alice", stats -> stats.withBossBar(Boolean.FALSE));
+        drain();
+        storage.putPlayerFromElsewhere(PlayerStats.empty(ALICE, "Alice").withLives(1, clock.get()));
+
+        advance(REFRESH);
+        service.maintenance();
+        assertEquals(PlayerStats.empty(ALICE, "Alice").withLives(1, clock.get() - REFRESH)
+                .withBossBar(Boolean.FALSE), service.stats(ALICE).orElseThrow());
+
+        storage.writesDown = false;
+        advance(RETRY);
+        service.maintenance();
+        assertEquals(0, service.status().pendingWrites());
+        assertEquals(PlayerStats.empty(ALICE, "Alice").withLives(1, clock.get() - REFRESH - RETRY)
+                .withBossBar(Boolean.FALSE), storage.players.get(ALICE));
+    }
+
     @Test
     void writesAreRetriedOnlyAfterTheRetryInterval() {
         BanService service = started();
