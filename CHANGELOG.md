@@ -107,6 +107,8 @@ default, and a set of optional features that are all off by default.
   on: losing a life without a ban and the ban at the last life; spectator mode (online, across a
   relog, restored at the end); `/hcb revive`; a combat-log death; the ban menu keeping its items;
   the action-bar lives counter, the spectator boss bar and lives in the player list.
+- On a Paper 26.3 server with `hardcore=true` in server.properties: a player kicked on the death
+  screen, or whose ban ends there, is back in survival after the respawn.
 - Unit and MockBukkit tests only: the other optional features, the Velocity plugin (not run on a
   real proxy), and MySQL (storage tests against a local MariaDB 10.11; no server or proxy was run on
   MySQL). No 1.21.x or 26.1/26.2 server was run.
