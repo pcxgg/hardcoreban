@@ -4,6 +4,9 @@
 #
 # The plugwright e2e suite (./gradlew :hardcoreban-backend:plugwrightTest) is not run here: it
 # needs the plugwright runner checked out next to this repository and boots a Paper server.
+#
+# Every action is pinned to a full commit SHA with its version in a comment; Dependabot keeps
+# both up to date.
 
 name: CI
 
@@ -22,16 +25,16 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Java 25
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Bootstrap pcxgg forks
         uses: ./.github/actions/bootstrap-forks
@@ -42,7 +45,7 @@ jobs:
         run: ./gradlew build
 
       - name: Upload jars
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: HardcoreBan
           path: |

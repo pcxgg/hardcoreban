@@ -1,7 +1,7 @@
 version: 2
 updates:
-  # Actions in .github/workflows/*.yml and the bootstrap-forks composite action. Third-party
-  # actions are pinned to commit SHAs with the version in a comment; Dependabot updates both.
+  # Actions in .github/workflows/*.yml and the bootstrap-forks composite action. Every action is
+  # pinned to a commit SHA with the version in a comment; Dependabot updates both.
   - package-ecosystem: github-actions
     directories:
       - "/"
