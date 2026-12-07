@@ -99,6 +99,7 @@ and the ban menu, which only add commands and are on.
 - Velocity plugin package renamed to `sh.pcx.hardcoreban.velocity`; its version comes from the
   build.
 - Project links moved to https://github.com/pcxgg/hardcoreban.
+- Dependencies updated to their latest releases; the Velocity jar now ships MySQL Connector/J 26.10.0.
 
 ### Tested
 - On real servers with plugwright (SQLite, default config): Paper 26.3, Folia 26.3 and Spigot 26.3
