@@ -35,7 +35,7 @@ sqlite = "3.53.2.0"
 snakeyaml = "2.7"
 slf4j = "2.0.17"
 junit = "6.1.0"
-shadow = "9.4.2"
+shadow = "9.6.1"
 # pcxgg fork of plugwright (bots on Minecraft 26.3); mavenLocal only (see settings.gradle).
 plugwright = "3.1.0-pcx.1"
 
