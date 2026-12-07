@@ -74,8 +74,9 @@ tasks.named('shadowJar', ShadowJar) {
     relocate 'com.mysql', 'sh.pcx.hardcoreban.lib.mysql'
     relocate 'org.yaml.snakeyaml', 'sh.pcx.hardcoreban.lib.snakeyaml'
     mergeServiceFiles()
-    // INFO_BIN / INFO_SRC: build notes of the MySQL driver.
-    exclude 'META-INF/maven/**', 'module-info.class', 'META-INF/versions/*/module-info.class', 'INFO_BIN', 'INFO_SRC'
+    // INFO_BIN / INFO_SRC: build notes of the MySQL driver; CONTRIBUTING.md: its contribution guide.
+    exclude 'META-INF/maven/**', 'module-info.class', 'META-INF/versions/*/module-info.class', 'INFO_BIN', 'INFO_SRC',
+            'CONTRIBUTING.md'
 }
 
 tasks.named('jar') {

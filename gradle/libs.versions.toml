@@ -29,7 +29,7 @@ placeholderapi = "2.12.2"
 hikari = "7.1.0"
 bstats = "3.2.1"
 # Bundled by Spigot and Paper; shaded (relocated) into the Velocity jar, which has no JDBC driver.
-mysql = "9.7.0"
+mysql = "26.10.0"
 # Bundled by Spigot and Paper; test-only here.
 sqlite = "3.53.2.0"
 snakeyaml = "2.7"
