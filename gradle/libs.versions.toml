@@ -31,10 +31,10 @@ bstats = "3.2.1"
 # Bundled by Spigot and Paper; shaded (relocated) into the Velocity jar, which has no JDBC driver.
 mysql = "26.10.0"
 # Bundled by Spigot and Paper; test-only here.
-sqlite = "3.53.2.0"
+sqlite = "3.54.1.0"
 snakeyaml = "2.7"
-slf4j = "2.0.17"
-junit = "6.1.0"
+slf4j = "2.0.20"
+junit = "6.1.3"
 shadow = "9.6.1"
 # pcxgg fork of plugwright (bots on Minecraft 26.3); mavenLocal only (see settings.gradle).
 plugwright = "3.1.0-pcx.1"
