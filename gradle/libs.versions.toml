@@ -25,7 +25,7 @@ paper-test = "26.3.build.181-stable"
 mockbukkit = "4.118.0-pcx.1"
 velocity = "3.4.0"
 # PlaceholderAPI, a soft dependency of the backend: compiled against, never shaded.
-placeholderapi = "2.12.2"
+placeholderapi = "2.12.3"
 hikari = "7.1.0"
 bstats = "3.2.1"
 # Bundled by Spigot and Paper; shaded (relocated) into the Velocity jar, which has no JDBC driver.
