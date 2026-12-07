@@ -16,13 +16,22 @@ paper = "1.21.1-R0.1-20250328.161643-128"
 # 1.21.1-R0.1-SNAPSHOT from hub.spigotmc.org: a unique, immutable snapshot version.
 spigot = "1.21.1-R0.1-20241022.152140-54"
 # Adventure for Spigot, which ships none: shaded and relocated into the backend jar and only
-# loaded on Spigot. MiniMessage is pinned to the adventure-api version the platform was built on.
+# loaded on Spigot. Held on 4.x: 5.x is a different API generation, and the shaded copy must load on
+# every supported server. MiniMessage (and the plain serializer the tests use) stay on 4.21.0, not
+# the newest 4.x (4.26.1), on purpose: 4.21.0 is the adventure-api that adventure-platform-bukkit
+# 4.4.1, the newest platform release, is built and tested on. A newer MiniMessage would pull
+# adventure-api and the gson/legacy serializers up under the platform, a combination its
+# maintainers never released. Move both together when a platform release moves.
 adventure-platform = "4.4.1"
 adventure-spigot = "4.21.0"
 # Paper API for the TEST classpath: the newest server, which is what MockBukkit 26.3 mocks.
 paper-test = "26.3.build.181-stable"
 # pcxgg fork of MockBukkit for Minecraft 26.3; mavenLocal only (see bootstrap-forks).
 mockbukkit = "4.118.0-pcx.1"
+# Velocity API the Velocity plugin compiles against: the OLDEST supported proxy (3.4.0), on purpose,
+# for the same reason as paper above. Newer releases exist (3.5.1, 4.x) but are held back: 3.5.1
+# would let the plugin bind API that 3.4.0 proxies lack, and 4.x is Java 25 bytecode on Adventure
+# 5, which neither compiles for the Java 21 jar nor loads on 3.x proxies.
 velocity = "3.4.0"
 # PlaceholderAPI, a soft dependency of the backend: compiled against, never shaded.
 placeholderapi = "2.12.3"

@@ -22,6 +22,18 @@ updates:
       # hand together with the MockBukkit fork, which mocks that exact version.
       - dependency-name: "io.papermc.paper:paper-api"
       - dependency-name: "org.spigotmc:spigot-api"
+      # The Adventure that is shaded for Spigot stays on 4.x: it is compiled into classes that
+      # must load on every supported server, and 5.x is a different API generation. MiniMessage
+      # stays on the adventure-api version adventure-platform-bukkit is built on, so it is moved
+      # by hand with a platform release. Paper and Folia use the server's own Adventure.
+      - dependency-name: "net.kyori:adventure-platform-bukkit"
+      - dependency-name: "net.kyori:adventure-text-minimessage"
+      - dependency-name: "net.kyori:adventure-text-serializer-plain"
+      - dependency-name: "net.kyori:adventure-*"
+        update-types: ["version-update:semver-major"]
+      # Deliberately old like paper-api: the Velocity plugin compiles against the oldest supported
+      # proxy API (3.4.0) so it loads there; 4.x is Java 25 and Adventure 5.
+      - dependency-name: "com.velocitypowered:velocity-api"
     groups:
       minor-and-patch:
         update-types:
