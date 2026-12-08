@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stops the six-hourly check.
 
 ### Fixed
+- SQLite: starting while another program (a backup, a database tool) has the database file open
+  and locked waits for it instead of stopping with "Cannot prepare the database: [SQLITE_BUSY]
+  The database file is locked".
 - Two servers starting at the same moment on one new database (two backends behind a proxy
   sharing MySQL/MariaDB) both start: the second no longer stops with "Cannot prepare the
   database: Duplicate entry '2' for key 'PRIMARY'".
