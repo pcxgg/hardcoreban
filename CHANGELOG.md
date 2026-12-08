@@ -5,7 +5,7 @@ All notable changes to HardcoreBan will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-07
 
 A rewrite. One backend jar for Spigot, Paper and Folia, a Velocity jar for the proxy, SQLite by
 default, and a set of optional features that are off by default, except the statistics commands
