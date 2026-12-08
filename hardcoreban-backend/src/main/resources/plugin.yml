@@ -33,6 +33,9 @@ permissions:
       hardcoreban.reload: true
       hardcoreban.info: true
       hardcoreban.notify: true
+      hardcoreban.changelog: true
+      hardcoreban.language: true
+      hardcoreban.report: true
   hardcoreban.ban:
     description: /hardcoreban ban
     default: op
@@ -83,6 +86,15 @@ permissions:
     default: op
   hardcoreban.notify:
     description: Told on join about a newer HardcoreBan release, announcements and known problems
+    default: op
+  hardcoreban.changelog:
+    description: /hardcoreban changelog
+    default: op
+  hardcoreban.language:
+    description: /hardcoreban language download (writes a messages file)
+    default: op
+  hardcoreban.report:
+    description: /hardcoreban report (sends an error report after a confirm)
     default: op
   hardcoreban.bypass:
     description: Deaths never ban this player. Not given to operators; grant it explicitly.

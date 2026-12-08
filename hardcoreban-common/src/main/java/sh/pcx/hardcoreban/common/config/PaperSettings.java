@@ -34,7 +34,8 @@ import sh.pcx.hardcoreban.common.world.WorldMatcher;
  * @param adminGui       the /hardcoreban gui menu (on by default)
  * @param stats          /hardcoreban stats and top (on by default)
  * @param service        what HardcoreBan asks the PCX service (api.pcx.sh) for (on by default)
- * @param language       one of {@link #LANGUAGES}: which bundled messages file is used
+ * @param language       a language code: one of {@link #LANGUAGES}, or one whose messages file was
+ *                       downloaded into the data folder (the loader falls back to English otherwise)
  */
 public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
                             int kickDelayTicks, String resetGameMode, boolean failClosed,
@@ -63,6 +64,13 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
 
     private static final Set<String> GAME_MODES = Set.of("SURVIVAL", "ADVENTURE", "CREATIVE");
 
+    /** The same settings in another language; the loader's fallback to English. */
+    public PaperSettings withLanguage(String other) {
+        return new PaperSettings(banDuration, worlds, setSpectator, kickDelayTicks, resetGameMode, failClosed, debug,
+                storage, lives, killerReward, escalation, ranks, gracePeriodMs, deathCauses, combatLog, spectatorMode,
+                revive, displays, effects, webhooks, commandHooks, adminGui, stats, service, other);
+    }
+
     public static PaperSettings read(ConfigReader reader) {
         BanDuration duration = reader.duration("ban-duration", "24h");
 
@@ -85,9 +93,8 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
         long grace = reader.millisOrOff("grace-period", "0");
 
         String language = reader.string("language", "en").trim().toLowerCase(Locale.ROOT);
-        if (!LANGUAGES.contains(language)) {
-            reader.problem("language: '" + language + "' is not one of " + String.join(", ", LANGUAGES)
-                    + ", using en");
+        if (!LANGUAGE_CODE.matcher(language).matches()) {
+            reader.problem("language: '" + language + "' is not a language code (such as en or pt_br), using en");
             language = "en";
         }
 

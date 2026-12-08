@@ -27,6 +27,7 @@ import sh.pcx.hardcoreban.bukkit.listener.ServiceNoticeListener;
 import sh.pcx.hardcoreban.bukkit.platform.Platform;
 import sh.pcx.hardcoreban.bukkit.platform.Scheduler;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
+import sh.pcx.hardcoreban.bukkit.service.ErrorReports;
 import sh.pcx.hardcoreban.bukkit.service.ServiceNotices;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
@@ -90,6 +91,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private Runnable unregisterExpansion;
     private ServiceClient serviceClient;
     private ServiceNotices serviceNotices;
+    private ErrorReports reports;
     /** Set when onDisable starts: work that finishes after this must not schedule anything. */
     private volatile boolean stopping;
     /** False while running on stand-in defaults because config.yml could not be read. */
@@ -99,6 +101,9 @@ public class HardcoreBanPlugin extends JavaPlugin {
     public void onEnable() {
         stopping = false;
         log = new BukkitLog(getLogger(), () -> settings != null && settings.debug());
+        // Remembers the plugin's last error for /hardcoreban report; sends nothing.
+        reports = new ErrorReports(dataFolder(), System::currentTimeMillis);
+        getLogger().addHandler(reports.handler());
         try {
             platform = Platform.create(this);
         } catch (RuntimeException e) {
@@ -282,6 +287,9 @@ public class HardcoreBanPlugin extends JavaPlugin {
         if (serviceClient != null) {
             serviceClient.close();
         }
+        if (reports != null) {
+            getLogger().removeHandler(reports.handler());
+        }
         if (platform != null) {
             platform.close();
         }
@@ -399,6 +407,11 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /** What the PCX service's answers mean for admins. Any thread. */
     public ServiceNotices serviceNotices() {
         return serviceNotices;
+    }
+
+    /** The last error and the error report waiting for its confirm. Any thread. */
+    public ErrorReports reports() {
+        return reports;
     }
 
     /** True once the plugin is being disabled. Any thread. */

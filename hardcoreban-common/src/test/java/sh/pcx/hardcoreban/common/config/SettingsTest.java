@@ -48,6 +48,17 @@ class SettingsTest {
     }
 
     @Test
+    void aLanguageIsAnyWellFormedCodeInLowerCase() {
+        ConfigReader reader = new ConfigReader(source("language", "PT_BR"));
+        assertEquals("pt_br", PaperSettings.read(reader).language());
+        assertEquals(List.of(), reader.problems());
+        ConfigReader evil = new ConfigReader(source("language", "../../evil"));
+        assertEquals("en", PaperSettings.read(evil).language());
+        assertTrue(evil.problems().get(0).startsWith("language: '../../evil' is not a language code"),
+                evil.problems().toString());
+    }
+
+    @Test
     void thePcxServiceIsOnByDefault() {
         ConfigReader reader = new ConfigReader(source());
         ServiceSettings service = PaperSettings.read(reader).service();

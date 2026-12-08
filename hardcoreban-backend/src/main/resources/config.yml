@@ -7,8 +7,9 @@
 # The layout of this file. Do not change it.
 config-version: 3
 
-# Language of the messages: en, de, es, fr, it or pl. English uses messages.yml; the others
-# use messages_<language>.yml, which is created in this folder on first use. Messages missing
+# Language of the messages: en, de, es, fr, it or pl, or a language downloaded with
+# /hardcoreban language download <code>. English uses messages.yml; the others use
+# messages_<language>.yml, which is created in this folder on first use. Messages missing
 # from a translation are shown in English. The translations other than English were drafted
 # by machine; corrections are welcome.
 language: "en"
@@ -288,7 +289,7 @@ debug: false
 # console, and players with the hardcoreban.notify permission are told when they join.
 # More: https://docs.pcx.sh/hardcoreban/
 service:
-  # Off: HardcoreBan never contacts the service.
+  # Off: HardcoreBan never contacts the service (the commands below say so).
   enabled: true
   # Tell admins about a newer release.
   updates: true
@@ -297,6 +298,14 @@ service:
   # Warn when this Minecraft version needs a newer HardcoreBan, or this version has a known
   # problem.
   compatibility: true
+  # /hardcoreban changelog: the recent releases.
+  changelog: true
+  # /hardcoreban language download <code>: get a translation of the messages.
+  languages: true
+  # /hardcoreban report [notes]: send the last error, your config with passwords, addresses
+  # and links stripped, and your notes. You see everything first, and nothing is sent until
+  # you confirm with /hardcoreban report confirm.
+  reports: true
 
 storage:
   # sqlite: a file in this plugin's folder; nothing to set up.

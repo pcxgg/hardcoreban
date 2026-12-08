@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -114,5 +115,30 @@ class LanguageTest {
         assertEquals("en", loaded.settings().language());
         assertTrue(loaded.problems().stream().anyMatch(p -> p.startsWith("language: 'tlh'")), loaded.problems().toString());
         assertEquals("<red>You don't have permission to do that.", loaded.messages().get("no-permission"));
+    }
+
+    @Test
+    void aDownloadedLanguageUsesItsFileOverEnglish() throws IOException {
+        Files.createDirectories(folder);
+        Files.writeString(folder.resolve("config.yml"), ConfigFilesTest.bundled("config.yml")
+                .replace("language: \"en\"", "language: \"pt_br\""), StandardCharsets.UTF_8);
+        Files.writeString(folder.resolve("messages_pt_br.yml"), "no-permission: \"<red>Sem permissão.\"\n",
+                StandardCharsets.UTF_8);
+
+        ConfigFiles.Loaded loaded = ConfigFiles.load(folder, ConfigFilesTest::bundled);
+
+        assertEquals("pt_br", loaded.settings().language());
+        assertEquals(List.of(), loaded.problems());
+        assertEquals("<red>Sem permissão.", loaded.messages().get("no-permission"));
+        assertEquals("<yellow>Nobody is banned.", loaded.messages().get("list-empty"), "English behind it");
+    }
+
+    @Test
+    void aLanguageWithoutItsFileFallsBackToEnglishAndSaysHowToGetIt() throws IOException {
+        ConfigFiles.Loaded loaded = load("pt_br");
+        assertEquals("en", loaded.settings().language());
+        assertTrue(loaded.problems().contains("language: 'pt_br' is not bundled and messages_pt_br.yml does not "
+                + "exist (get it with /hardcoreban language download pt_br), using en"), loaded.problems().toString());
+        assertFalse(Files.exists(folder.resolve("messages_pt_br.yml")));
     }
 }

@@ -135,6 +135,7 @@ public final class ConfigFiles {
         saveLastGood(config, dataFolder.resolve(LAST_GOOD), notices);
 
         List<String> problems = new ArrayList<>(reader.problems());
+        settings = settings.withLanguage(availableLanguage(dataFolder, settings.language(), problems));
         Messages loadedMessages = loadMessages(dataFolder, resources, messagesTemplate, settings.language(), problems);
         return new Loaded(settings, loadedMessages, List.copyOf(problems), List.copyOf(notices), null, true);
     }
@@ -181,6 +182,7 @@ public final class ConfigFiles {
                         + "database: EVERY LOGIN IS REFUSED until config.yml is "
                         + "fixed and the server restarted.";
             }
+            settings = settings.withLanguage(availableLanguage(dataFolder, settings.language(), problems));
             Messages messages = loadMessages(dataFolder, resources, messagesTemplate, settings.language(), problems);
             return new Loaded(settings, messages, List.copyOf(problems), List.of(), fallback, storageKnown);
         }
@@ -195,8 +197,23 @@ public final class ConfigFiles {
     }
 
     /**
+     * {@code language} when the plugin has its messages: bundled, or a file in the data folder
+     * (downloaded with {@code /hardcoreban language download}). Otherwise English, with a problem.
+     */
+    static String availableLanguage(Path dataFolder, String language, List<String> problems) {
+        if (PaperSettings.LANGUAGES.contains(language)
+                || Files.isRegularFile(dataFolder.resolve(messagesFile(language)))) {
+            return language;
+        }
+        problems.add("language: '" + language + "' is not bundled and " + messagesFile(language)
+                + " does not exist (get it with /hardcoreban language download " + language + "), using en");
+        return "en";
+    }
+
+    /**
      * The messages for {@code language}. A messages file that is not valid YAML is reported in
-     * {@code problems} and the bundled messages are used instead.
+     * {@code problems} and the bundled messages are used instead. A language that is not bundled
+     * has only its file in the data folder, over English.
      */
     private static Messages loadMessages(Path dataFolder, Resources resources, String messagesTemplate,
                                          String language, List<String> problems) throws IOException {
@@ -206,7 +223,7 @@ public final class ConfigFiles {
         bundled.add(parseBundled(MESSAGES, messagesTemplate));
         String languageFile = messagesFile(language);
         String languageTemplate = messagesTemplate;
-        if (!language.equals("en")) {
+        if (!language.equals("en") && PaperSettings.LANGUAGES.contains(language)) {
             languageTemplate = resources.read(languageFile);
             bundled.add(parseBundled(languageFile, languageTemplate));
         }
