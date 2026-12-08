@@ -24,7 +24,8 @@ Out of the box that is all it does: a timed death ban that works on a single ser
 [*][B]Staff tools[/B] - ban menu, ban history with cause and place, statistics and top lists
 [*][B]Integrations[/B] - PlaceholderAPI, Discord webhooks, console command hooks, Floodgate names
 [*][B]Networks[/B] - a Velocity plugin stops banned players at the proxy or sends them to a lobby
-[*][B]Translations[/B] - English, plus German, Spanish, French, Italian and Polish
+[*][B]Translations[/B] - English, plus German, Spanish, French, Italian and Polish, and more with /hcb language download
+[*][B]Update notices[/B] - new releases, known problems and announcements in the console and for admins on join; nothing about your server is sent
 [/LIST]
 Everything past the plain death ban is switched on in config.yml, feature by feature.
 
@@ -70,6 +71,9 @@ Upgrading from 1.1.x? Your config and bans are migrated on first start; the step
 /hcb display <actionbar|bossbar> <on|off>
 /hcb reload
 /hcb info
+/hcb changelog                          Recent releases
+/hcb language download <code>           Download a translation
+/hcb report [notes]                     Show an error report; /hcb report confirm sends it
 [/CODE]
 
 [SIZE=5][B]Permissions[/B][/SIZE]
@@ -77,6 +81,7 @@ Upgrading from 1.1.x? Your config and bans are migrated on first start; the step
 hardcoreban.admin          All commands (op)
 hardcoreban.<command>      Each command on its own (op)
 hardcoreban.stats, .top, .display, .revive.item   Everyone
+hardcoreban.notify         Told on join about a newer release, announcements and known problems (op)
 hardcoreban.bypass         Deaths never ban (nobody; not given to ops)
 hardcoreban.rank.<name>    Rank from the ranks section
 [/CODE]
@@ -93,6 +98,8 @@ death:
   kick-delay-ticks: 60
 storage:
   type: "sqlite"             # or mysql
+service:                     # update notices from api.pcx.sh; nothing about the server is sent
+  enabled: true
 [/CODE]
 Every option, including each optional feature, is commented in config.yml. The full guide is in the [URL='https://github.com/pcxgg/hardcoreban#readme']README on GitHub[/URL].
 

@@ -5,6 +5,27 @@ All notable changes to HardcoreBan will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - Unreleased
+
+### Added
+- Update notices: at start-up and every six hours HardcoreBan asks the PCX service
+  (`api.pcx.sh`) what is new for it. A newer release, a Minecraft version that needs a newer
+  HardcoreBan, a known problem in the running version and announcements from the author are
+  logged in the console and shown to players with `hardcoreban.notify` (default op) when they
+  join. Nothing about the server is sent, and when the service cannot be reached nothing changes.
+- `/hcb changelog`: the recent releases.
+- `/hcb language download <code>`: downloads a translation, checks it and saves it as
+  `messages_<code>.yml`; `language` then accepts that code. An edited copy is kept as a backup.
+- `/hcb report [notes]`: shows an error report (the last error, versions and `config.yml` with
+  passwords, addresses and links stripped) and sends it only with `/hcb report confirm`.
+- A `service` section in `config.yml` with a switch for each of these (`enabled`, `updates`,
+  `announcements`, `compatibility`, `changelog`, `languages`, `reports`), all on by default, and
+  the permissions `hardcoreban.notify`, `.changelog`, `.language` and `.report` (default op).
+
+### Migration
+- A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the
+  original is kept as `config.v2-backup.yml` and every other line stays as it was.
+
 ## [2.0.0] - 2026-12-07
 
 A rewrite. One backend jar for Spigot, Paper and Folia, a Velocity jar for the proxy, SQLite by

@@ -32,6 +32,7 @@ servers of a network.
 - [Velocity](#velocity)
 - [Storage](#storage)
 - [PlaceholderAPI](#placeholderapi)
+- [Update notices](#update-notices)
 - [Metrics](#metrics)
 - [Building and testing](#building-and-testing)
 - [Support](#support)
@@ -122,10 +123,14 @@ or `permanent`. Player names are looked up in HardcoreBan's own records, so offl
 | `/hcb display <actionbar\|bossbar> <on\|off>` | `hardcoreban.display` | Switch your own displays |
 | `/hcb reload` | `hardcoreban.reload` | Reload `config.yml` and the messages |
 | `/hcb info` | `hardcoreban.info` | Version, platform, database state |
+| `/hcb changelog` | `hardcoreban.changelog` | The recent releases and what changed |
+| `/hcb language download <code>` | `hardcoreban.language` | Download a translation of the messages |
+| `/hcb report [notes]` | `hardcoreban.report` | Show an error report, and send it with `/hcb report confirm` |
 
 `display` only shows up while a display is enabled, and `revive` only shows up for players without
 `hardcoreban.revive` while the revive item is enabled. `gui`, `stats` and `top` can be switched off
-in `config.yml` (`admin-gui.enabled`, `stats.enabled`); they are on by default.
+in `config.yml` (`admin-gui.enabled`, `stats.enabled`); they are on by default. `changelog`,
+`language` and `report` have their switches under `service` (see [Update notices](#update-notices)).
 
 ## Permissions
 
@@ -135,6 +140,8 @@ in `config.yml` (`admin-gui.enabled`, `stats.enabled`); they are on by default.
 | `hardcoreban.ban`, `.unban`, `.check`, `.list`, `.history`, `.lives`, `.gui`, `.reload`, `.info` | op | The command of that name |
 | `hardcoreban.revive` | op | Revive without an item |
 | `hardcoreban.reviveitem` | op | Give revive items |
+| `hardcoreban.changelog`, `.language`, `.report` | op | The command of that name |
+| `hardcoreban.notify` | op | A notice on join about a newer release, announcements and known problems |
 | `hardcoreban.stats.others` | op | Statistics of other players |
 | `hardcoreban.revive.item` | everyone | Revive while holding a revive item |
 | `hardcoreban.stats`, `.top`, `.display` | everyone | Own statistics, top lists, own displays |
@@ -148,7 +155,7 @@ The bypass is checked at death. A ban issued with `/hcb ban` applies to bypass p
 `plugins/HardcoreBan/config.yml` is commented in full; this is the part a plain install needs.
 
 ```yaml
-language: "en"            # en, de, es, fr, it, pl
+language: "en"            # en, de, es, fr, it, pl, or one from /hcb language download
 ban-duration: "24h"       # 30m, 12h, 7d, 1d12h, 2w, permanent
 
 worlds:
@@ -164,6 +171,15 @@ death:
 reset-gamemode: "SURVIVAL"
 fail-closed: true
 debug: false
+
+service:                     # update notices from api.pcx.sh; nothing about the server is sent
+  enabled: true
+  updates: true
+  announcements: true
+  compatibility: true
+  changelog: true
+  languages: true
+  reports: true
 
 storage:
   type: "sqlite"             # or mysql
@@ -187,7 +203,8 @@ storage:
 
 Messages are in `messages.yml` (MiniMessage). With `language` set to anything but `en`,
 `messages_<language>.yml` is written to the folder on first use; keys it lacks fall back to
-English. The German, Spanish, French, Italian and Polish files were drafted by machine. Everything
+English. The German, Spanish, French, Italian and Polish files were drafted by machine. Other
+languages can be downloaded with `/hcb language download <code>` and then set in `language`. Everything
 players and staff read comes from these files, including the help texts and the duration units
 (`unit-day` and so on); console log lines stay in English. The `{cause}` and `{source}`
 values passed to webhooks and command hooks follow the `language` setting, so a script that
@@ -280,6 +297,29 @@ With PlaceholderAPI installed: `%hardcoreban_<name>%` with `lives`, `max_lives`,
 `bans`, `last_cause`, `current_life`, `longest_life`, `lives_prefix`, and
 `top_<deaths|survival|bans>_<n>_name` / `_value`.
 
+## Update notices
+
+At start-up and every six hours HardcoreBan asks the PCX service (`api.pcx.sh`) one question:
+what is new for HardcoreBan. Nothing about your server is sent. The answer is logged in the
+console, and players with `hardcoreban.notify` are told when they join:
+
+- a newer release, with a link to it;
+- a warning when your Minecraft version needs a newer HardcoreBan, or when your version has a
+  known problem;
+- announcements from the author, each one once.
+
+When the service cannot be reached, nothing changes and nothing is shown. Switch it all off with
+`service.enabled: false`, or one part at a time under `service` in `config.yml`.
+
+Three commands use the service only when an admin runs them: `/hcb changelog` lists the recent
+releases; `/hcb language download <code>` fetches a translation, checks it against its SHA-256
+and saves it as `messages_<code>.yml` (an edited copy is kept as a backup first); and
+`/hcb report [notes]` prepares an error report with the last error, the server and Java versions,
+and `config.yml` with passwords, addresses and links stripped. You see it first (every line is in
+`plugins/HardcoreBan/report-preview.txt`), and it is only sent with `/hcb report confirm`. The
+answer is a private link at `paste.pcx.sh`, which you can pass on with a bug report; reports are
+deleted after 30 days.
+
 ## Metrics
 
 HardcoreBan uses [bStats](https://bstats.org/plugin/bukkit/HardcoreBan/35905) to collect anonymous
@@ -319,7 +359,9 @@ to this repository (`../plugwright`):
 Without `-PspigotJar` the Spigot tasks build Spigot build 4665 with BuildTools build 201 once
 (needs git and network). The Folia jar and BuildTools are pinned to those builds and checked
 against their SHA-256. `-PtestFiles=<spec>` picks a single spec; ports are set with `-Pe2ePort`, `-Pe2eFoliaPort`,
-`-Pe2eSpigotPort`, `-Pe2eHardcorePort`, `-Pe2eFeaturesFoliaPort`, `-Pe2eFeaturesSpigotPort` and the matching `...RconPort` properties. CI runs the unit tests only, not the
+`-Pe2eSpigotPort`, `-Pe2eHardcorePort`, `-Pe2eFeaturesFoliaPort`, `-Pe2eFeaturesSpigotPort` and the matching `...RconPort` properties. The e2e
+servers never contact `api.pcx.sh`: their PCX service client points at the server's own port plus
+3000, where the `pcx-service` spec runs a stand-in while it tests the service commands. CI runs the unit tests only, not the
 e2e suites.
 
 ## Support

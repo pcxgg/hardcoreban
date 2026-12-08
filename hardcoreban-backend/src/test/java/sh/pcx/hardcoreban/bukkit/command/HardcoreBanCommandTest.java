@@ -237,7 +237,7 @@ class HardcoreBanCommandTest extends PluginTestSupport {
     void infoShowsPlatformAndStorage() {
         console("hcb info");
         List<String> lines = consoleLines();
-        assertEquals("HardcoreBan 2.0.0 on Paper", lines.get(0));
+        assertEquals("HardcoreBan 2.1.0 on Paper", lines.get(0));
         assertTrue(lines.get(1).startsWith("Storage: SQLite (bans.db) (connected"), lines.get(1));
     }
 
@@ -281,7 +281,7 @@ class HardcoreBanCommandTest extends PluginTestSupport {
         PlayerMock alice = join("Alice");
         alice.addAttachment(plugin, "hardcoreban.list", true);
         alice.performCommand("hcb");
-        assertEquals(List.of("HardcoreBan 2.0.0", "/hcb list [page] - List active hardcore bans",
+        assertEquals(List.of("HardcoreBan 2.1.0", "/hcb list [page] - List active hardcore bans",
                 "/hcb stats [player] - Show hardcore statistics",
                 "/hcb top <deaths|survival|bans> [page] - Show the top players"), lines(alice),
                 "stats and top are for everyone");
