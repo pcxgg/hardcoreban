@@ -88,3 +88,4 @@ tasks.named('jar') {
 tasks.named('assemble') {
     dependsOn tasks.named('shadowJar')
 }
+rootProject.verifyShadedJar(project, [relocated: ['com/zaxxer/hikari', 'com/mysql', 'org/yaml/snakeyaml']])
