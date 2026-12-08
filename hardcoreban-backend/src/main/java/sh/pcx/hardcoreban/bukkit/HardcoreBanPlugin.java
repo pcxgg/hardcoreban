@@ -28,6 +28,7 @@ import sh.pcx.hardcoreban.bukkit.platform.Platform;
 import sh.pcx.hardcoreban.bukkit.platform.Scheduler;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
 import sh.pcx.hardcoreban.bukkit.service.ErrorReports;
+import sh.pcx.hardcoreban.bukkit.service.ServiceCheck;
 import sh.pcx.hardcoreban.bukkit.service.ServiceNotices;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
@@ -52,7 +53,8 @@ import sh.pcx.hardcoreban.common.webhook.DiscordWebhook;
  * so the plugin starts offline.
  *
  * <p>The PCX service (api.pcx.sh) is only ever asked asynchronously and only tells admins
- * things; an unreachable, slow or blocked service changes nothing.
+ * things; an unreachable, slow or blocked service changes nothing. {@link ServiceCheck} decides
+ * when it is asked, and {@link #reload} applies the {@code service:} switches at once.
  */
 public class HardcoreBanPlugin extends JavaPlugin {
 
@@ -91,6 +93,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private Runnable unregisterExpansion;
     private ServiceClient serviceClient;
     private ServiceNotices serviceNotices;
+    private ServiceCheck serviceCheck;
     private ErrorReports reports;
     /** Set when onDisable starts: work that finishes after this must not schedule anything. */
     private volatile boolean stopping;
@@ -173,8 +176,10 @@ public class HardcoreBanPlugin extends JavaPlugin {
                 getDescription().getVersion());
         serviceNotices = new ServiceNotices(log, () -> settings.service(), getDescription().getVersion(),
                 minecraftVersion(), dataFolder());
-        askService();
-        platform.scheduler().runGlobalTimer(this::askService, SERVICE_CHECK_TICKS, SERVICE_CHECK_TICKS);
+        Scheduler scheduler = platform.scheduler();
+        serviceCheck = new ServiceCheck(() -> settings.service(), this::askService,
+                task -> scheduler.runGlobalTimer(task, SERVICE_CHECK_TICKS, SERVICE_CHECK_TICKS)::cancel);
+        serviceCheck.apply();
         startMetrics();
 
         getLogger().info("HardcoreBan " + getDescription().getVersion() + " enabled on "
@@ -209,7 +214,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /**
      * Asks the PCX service what is new for HardcoreBan, unless {@code service:} switches every
      * part that needs it off. Off the main thread; the answer is logged by {@link ServiceNotices}
-     * and a failure is one debug line. Main thread (the global region on Folia).
+     * and a failure is one debug line. Any thread; returns at once.
      */
     private void askService() {
         if (stopping || !settings.service().checks()) {
@@ -258,6 +263,9 @@ public class HardcoreBanPlugin extends JavaPlugin {
         if (service != null) {
             // Nothing may be scheduled from the storage thread once the scheduler is gone.
             service.setListener(new BanService.Listener() { });
+        }
+        if (serviceCheck != null) {
+            serviceCheck.stop();
         }
         if (platform != null) {
             platform.scheduler().cancelAll();
@@ -316,6 +324,10 @@ public class HardcoreBanPlugin extends JavaPlugin {
         registerRankPermissions();
         scheduler().runGlobal(reviveItems::updateRecipe);
         displays.settingsChanged();
+        // Starts or stops the PCX service check to match service:, asking at once for a part switched on.
+        if (serviceCheck != null) {
+            serviceCheck.apply();
+        }
         loaded.notices().forEach(getLogger()::info);
         loaded.problems().forEach(problem -> getLogger().warning("config.yml: " + problem));
         return new ReloadResult(loaded.problems(), storageChanged, null);

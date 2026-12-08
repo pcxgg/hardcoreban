@@ -287,6 +287,7 @@ debug: false
 # HardcoreBan. Nothing about this server is sent, nothing is downloaded or installed on its
 # own, and when the service cannot be reached nothing changes. What it says is logged in the
 # console, and players with the hardcoreban.notify permission are told when they join.
+# /hardcoreban reload applies these switches at once: a check switched on asks right away.
 # More: https://docs.pcx.sh/hardcoreban/
 service:
   # Off: HardcoreBan never contacts the service (the commands below say so).

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -143,6 +144,24 @@ class PcxServiceTest extends PluginTestSupport {
         assertEquals(List.of(), requests);
         assertTrue(plugin.serviceClient().info().isEmpty());
         assertFalse(lines(admin).stream().anyMatch(line -> line.contains("is available")));
+    }
+
+    @Test
+    void aReloadThatSwitchesTheServiceOnAsksAtOnce() throws IOException {
+        String base = startHttp(RECORD);
+        restartAgainst(base, config -> config.replaceFirst("(?m)^  enabled: true(\\R  # Tell admins)",
+                "  enabled: false$1"));
+        server.getScheduler().performTicks(40);
+        assertEquals(List.of(), requests);
+
+        Path config = plugin.getDataFolder().toPath().resolve("config.yml");
+        Files.writeString(config, Files.readString(config).replaceFirst("(?m)^  enabled: false(\\R  # Tell admins)",
+                "  enabled: true$1"));
+        assertEquals(null, plugin.reload().error());
+        assertTrue(plugin.settings().service().enabled(), "the switch was found");
+
+        await("the service's answer", () -> plugin.serviceClient().info().isPresent());
+        assertEquals(1, requests.size(), "asked at once, not after six hours");
     }
 
     @Test
