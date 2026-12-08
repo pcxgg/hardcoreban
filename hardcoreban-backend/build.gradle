@@ -343,6 +343,18 @@ def stageE2eFiles = { files, config = e2eConfig ->
 
 plugwright {
     testsDir.set(file('src/test/e2e'))
+    // The test kit (plugwright 3.2.0-pcx.1). A line at ERROR (or SEVERE) or a stack trace that
+    // names HardcoreBan fails the running test, naming its step; other plugins' and the server's
+    // own errors do not count. A test that provokes an error on purpose allows exactly that
+    // pattern ({ allowErrors: [...] }).
+    errorWatcher {
+        packages.add('sh.pcx.hardcoreban')
+        plugins.add('HardcoreBan')
+    }
+    // The GUI fuzzer's time per environment (e2eFuzz); -Pplugwright.fuzzBudget=<seconds> for one run.
+    kit {
+        fuzzBudgetSeconds.set(480)
+    }
     environments { envs ->
         envs.create('local', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
             // Paper 26.3 (Adventure 5), the newest server the jar supports. The pcxgg plugwright
@@ -353,6 +365,10 @@ plugwright {
             spec.rconPort.set(e2eRconPort)
             spec.jvmArgs.set(e2eJvmArgs(e2ePort))
             spec.writeFiles { files -> stageE2eFiles(files) }
+            // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
+            // and room for the load run's bots (e2eLoad).
+            spec.installKitHelper.set(true)
+            spec.maxPlayers.set(40)
         }
         envs.create('features', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
             spec.minecraftVersion.set('26.3')
@@ -362,6 +378,10 @@ plugwright {
             spec.rconPort.set(featuresRconPort)
             spec.jvmArgs.set(e2eJvmArgs(featuresPort))
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
+            // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
+            // and room for the load run's bots (e2eLoad).
+            spec.installKitHelper.set(true)
+            spec.maxPlayers.set(40)
         }
         envs.create('hardcore', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
             spec.minecraftVersion.set('26.3')
@@ -375,8 +395,15 @@ plugwright {
                 // plugwright adds its own keys (port, RCON, online-mode) and keeps this one.
                 files.file('server.properties', 'hardcore=true\n')
             }
+            // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
+            // and room for the load run's bots (e2eLoad).
+            spec.installKitHelper.set(true)
+            spec.maxPlayers.set(40)
         }
         envs.create('folia', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            // Staged by this build (see below), but the platform still says what it is:
+            // server.platform in the specs, and the matrix summary, read it.
+            spec.platform.set('folia')
             spec.minecraftVersion.set(foliaVersion)
             spec.includeInMatrix.set(false)
             spec.acceptEula.set(true)
@@ -385,8 +412,15 @@ plugwright {
             spec.jvmArgs.set(e2eJvmArgs(foliaPort))
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.folia', 'cache', 'libraries'])
             spec.writeFiles { files -> stageE2eFiles(files) }
+            // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
+            // and room for the load run's bots (e2eLoad).
+            spec.installKitHelper.set(true)
+            spec.maxPlayers.set(40)
         }
         envs.create('spigot', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            // Staged by this build (see below), but the platform still says what it is:
+            // server.platform in the specs, and the matrix summary, read it.
+            spec.platform.set('spigot')
             spec.minecraftVersion.set(spigotVersion)
             spec.includeInMatrix.set(false)
             spec.acceptEula.set(true)
@@ -396,8 +430,15 @@ plugwright {
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.spigot', 'cache', 'libraries',
                                            'bundler'])
             spec.writeFiles { files -> stageE2eFiles(files) }
+            // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
+            // and room for the load run's bots (e2eLoad).
+            spec.installKitHelper.set(true)
+            spec.maxPlayers.set(40)
         }
         envs.create('featuresFolia', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            // Staged by this build (see below), but the platform still says what it is:
+            // server.platform in the specs, and the matrix summary, read it.
+            spec.platform.set('folia')
             spec.minecraftVersion.set(foliaVersion)
             spec.includeInMatrix.set(false)
             spec.acceptEula.set(true)
@@ -406,8 +447,15 @@ plugwright {
             spec.jvmArgs.set(e2eJvmArgs(featuresFoliaPort))
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.folia', 'cache', 'libraries'])
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
+            // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
+            // and room for the load run's bots (e2eLoad).
+            spec.installKitHelper.set(true)
+            spec.maxPlayers.set(40)
         }
         envs.create('featuresSpigot', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            // Staged by this build (see below), but the platform still says what it is:
+            // server.platform in the specs, and the matrix summary, read it.
+            spec.platform.set('spigot')
             spec.minecraftVersion.set(spigotVersion)
             spec.includeInMatrix.set(false)
             spec.acceptEula.set(true)
@@ -417,6 +465,10 @@ plugwright {
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.spigot', 'cache', 'libraries',
                                            'bundler'])
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
+            // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
+            // and room for the load run's bots (e2eLoad).
+            spec.installKitHelper.set(true)
+            spec.maxPlayers.set(40)
         }
     }
 }
