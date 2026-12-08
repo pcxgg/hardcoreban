@@ -399,26 +399,45 @@ public final class SqlBanStorage implements BanStorage {
 
     @Override
     public void savePlayer(PlayerStats stats, Set<PlayerStats.Field> changed) throws StorageException {
-        try (Connection connection = connection()) {
-            connection.setAutoCommit(false);
-            try {
-                long now = clock(connection);
-                // Only the fields this change touched: the rest of the row may hold a newer
-                // change from another server that this server's cache has not read yet.
-                int updated = updatePlayer(connection, stats, changed, now);
-                if (updated == 0) {
-                    insertPlayer(connection, stats, now);
+        for (int attempt = 1; ; attempt++) {
+            try (Connection connection = connection()) {
+                connection.setAutoCommit(false);
+                try {
+                    long now = clock(connection);
+                    // Only the fields this change touched: the rest of the row may hold a newer
+                    // change from another server that this server's cache has not read yet.
+                    int updated = updatePlayer(connection, stats, changed, now);
+                    if (updated == 0) {
+                        insertPlayer(connection, stats, now);
+                    }
+                    connection.commit();
+                    return;
+                } catch (SQLException e) {
+                    connection.rollback();
+                    throw e;
+                } finally {
+                    connection.setAutoCommit(true);
                 }
-                connection.commit();
             } catch (SQLException e) {
-                connection.rollback();
-                throw e;
-            } finally {
-                connection.setAutoCommit(true);
+                // Two servers saving the same new player at once: both find no row and both
+                // insert. The loser fails on the primary key (or, on MySQL/MariaDB, on the gap
+                // lock both UPDATEs took); run again, the row is there now and is updated.
+                if (attempt < 3 && isConflict(e)) {
+                    continue;
+                }
+                throw failure("save player data of " + stats.name(), e);
             }
-        } catch (SQLException e) {
-            throw failure("save player data of " + stats.name(), e);
         }
+    }
+
+    /** A duplicate key, a deadlock or a busy database: another writer got there first. */
+    private static boolean isConflict(SQLException e) {
+        String state = e.getSQLState();
+        if (state != null && (state.startsWith("23") || state.startsWith("40"))) {
+            return true;
+        }
+        // SQLite: SQLITE_BUSY (5) and SQLITE_CONSTRAINT (19); the driver sets no SQL state.
+        return e.getErrorCode() == 5 || e.getErrorCode() == 19;
     }
 
     /** UPDATE of the changed fields; the number of rows found (0 when the player has no row). */
@@ -526,8 +545,7 @@ public final class SqlBanStorage implements BanStorage {
             setNullableBoolean(insert, 15, stats.actionBar());
             setNullableBoolean(insert, 16, stats.bossBar());
             insert.setLong(17, now);
-            // Two servers inserting the same new player at once: the second fails on the
-            // primary key and its write is retried, which then updates the row.
+            // Two servers inserting the same new player at once: see savePlayer.
             insert.executeUpdate();
         }
     }

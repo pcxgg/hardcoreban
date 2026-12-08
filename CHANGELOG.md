@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two servers starting at the same moment on one new database (two backends behind a proxy
   sharing MySQL/MariaDB) both start: the second no longer stops with "Cannot prepare the
   database: Duplicate entry '2' for key 'PRIMARY'".
+- A new player reaching two servers on one shared database at the same moment no longer logs
+  "Could not save player data ... Deadlock found" and leaves the change waiting ten seconds for a
+  retry: the save is run again at once.
 
 ### Migration
 - A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the

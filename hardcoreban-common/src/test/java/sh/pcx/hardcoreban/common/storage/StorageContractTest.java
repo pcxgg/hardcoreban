@@ -204,6 +204,32 @@ abstract class StorageContractTest extends StorageContract {
         assertEquals(List.of(stats.withLives(PlayerStats.UNSET, 2_000)), storage.loadPlayers());
     }
 
+    /**
+     * The check-then-insert of a player without a row, on two servers at once (a new player who
+     * reaches two backends within moments): both saves succeed and both changes are kept.
+     */
+    @Test
+    void twoServersSavingANewPlayerAtOnceBothSucceedAndKeepBothChanges() throws Exception {
+        together(20, (storage, round) -> {
+            storage.savePlayer(PlayerStats.empty(player(round), "P" + round).withLives(1, 5_000),
+                    EnumSet.of(PlayerStats.Field.LIVES));
+            return null;
+        }, (storage, round) -> {
+            storage.savePlayer(PlayerStats.empty(player(round), "P" + round).withBossBar(Boolean.FALSE),
+                    EnumSet.of(PlayerStats.Field.BOSS_BAR));
+            return null;
+        }, (round, first, second) -> {
+            PlayerStats stored = writer().loadPlayers().stream().filter(p -> p.uuid().equals(player(round)))
+                    .findFirst().orElseThrow();
+            assertEquals(1, stored.lives(), "round " + round);
+            assertEquals(Boolean.FALSE, stored.bossBar(), "round " + round);
+        });
+    }
+
+    private static UUID player(int round) {
+        return new UUID(0x5a7e, round);
+    }
+
     @Test
     void twoServersChangingOnePlayerThroughTheirCachesKeepBothChanges() throws Exception {
         writer().savePlayer(PlayerStats.empty(ALICE, "Alice").withFirstJoin(1_000));
