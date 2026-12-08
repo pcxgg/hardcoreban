@@ -617,3 +617,117 @@ plugwright.matrices { m ->
     }
 }
 
+// ------------------------------------------------------------------ the test-kit port block
+//
+// The environments above predate the port blocks and keep their ports. The version matrix and
+// the proxy environment use HardcoreBan's block of twenty from 25670 (-Pe2eBlock=<base> moves
+// them): +3/+13 the matrix, +4 Velocity, +14 its MariaDB, +5/+15 and +6/+16 its two backends.
+def e2eBlock = (findProperty('e2eBlock') ?: '25670') as int
+
+// ------------------------------------------------------------------ version matrix
+//
+// ./gradlew :hardcoreban-backend:e2eMatrix runs the smoke suite (tests/smoke.spec.ts) on every
+// supported server, one at a time on the block's +3 (game) and +13 (RCON), and writes
+// build/reports/plugwright/matrix-versions.md: platform, version, build, Java and result.
+// Paper and Folia are pinned by build and SHA-256 and downloaded by plugwright. 1.21.x runs on
+// Java 21: pass -Pe2eJava21Home=<JDK 21>, or the 1.21.x targets are left out. 26.x runs on the
+// JVM that runs Gradle, or -Pe2eJava25Home. Spigot comes only as a given jar (BuildTools builds
+// it): -Pspigot1211Jar, -Pspigot1214Jar, -Pspigot12111Jar, -Pspigot2612Jar, -Pspigot262Jar,
+// -PspigotJar (26.3), each with an optional ...Sha256; a Spigot row without its jar is left out.
+// The Spigot rows are pinned by spigotBuiltSha256 (the jars built with BuildTools build 201 for
+// the test kit's trial and used for HardcoreBan's matrix): a row then runs only with that jar (a
+// mismatch stops it and names both hashes). A jar built elsewhere has another hash: pass it as
+// -P<row>Sha256.
+def java21Home = findProperty('e2eJava21Home')?.toString()
+def java25Home = findProperty('e2eJava25Home')?.toString() ?: System.getProperty('java.home')
+// Minecraft version -> SHA-256 of the Spigot jar built for it.
+def spigotBuiltSha256 = [
+    '1.21.1': '5593568f405ece6136bb4d3e29fd549e09ed7c09d8af90e726fa262f6dabf404',
+    '1.21.4': '0c28e9c54e4cea11d2ae49afa951b4855652aecd87c13d683465e5f16eebb767',
+    '1.21.11': '6481503fca2838776b3da5a3f1c030e1328abc2fd77d9ea1bb4814889b540dcd',
+    '26.1.2': '95f871fd6d055ba10b5a058768ddad43b0be0286480c8eba435c835c95d5f19c',
+    '26.2': '675c766c5e4d13184a10316fbc89224de975b0c83d404a01462618a0742d406a',
+    '26.3': 'f3ed3791e11b1a2501249df5dd1bb4563cbaab865d15e96f30dfbc83f387aa66',
+]
+def givenSha = { String name, String version ->
+    findProperty(name)?.toString()?.trim()?.toLowerCase(Locale.ROOT) ?: spigotBuiltSha256[version]
+}
+def paperBuild = 273
+def paperSha256 = '2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364'
+def matrixTargets = [
+    // [platform, version, build or given jar, SHA-256]
+    ['paper', '1.21.1', 133, '39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9'],
+    ['paper', '1.21.4', 232, '5ee4f542f628a14c644410b08c94ea42e772ef4d29fe92973636b6813d4eaffc'],
+    ['paper', '1.21.11', 132, '5ffef465eeeb5f2a3c23a24419d97c51afd7dbb4923ff42df9a3f58bba1ccfba'],
+    ['paper', '26.1.2', 74, '1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7'],
+    ['paper', '26.2', 135, 'ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1'],
+    ['paper', '26.3', paperBuild, paperSha256],
+    // Folia has no 1.21.1 build.
+    ['folia', '1.21.4', 6, 'dcf2333211c1468c8eddc482bc8549600818cc661a709124a79c752f8fa2ac3a'],
+    ['folia', '1.21.11', 14, 'f52c408490a0225611e67907a3ca19f7e6da2c6bc899e715d5f46844e7103c39'],
+    ['folia', '26.1.2', 8, '607afd1c3320008e1ffd2eaee6780ace4419d5f8c527b75e79f259be79ebf57b'],
+    ['folia', '26.2', 7, '128a634192261cd38bb4a5dc54075018a0f896fd6c6f529e37dca6e99e32b3b3'],
+    ['folia', '26.3', foliaBuild, foliaSha256],
+    ['spigot', '1.21.1', findProperty('spigot1211Jar'), givenSha('spigot1211Sha256', '1.21.1')],
+    ['spigot', '1.21.4', findProperty('spigot1214Jar'), givenSha('spigot1214Sha256', '1.21.4')],
+    ['spigot', '1.21.11', findProperty('spigot12111Jar'), givenSha('spigot12111Sha256', '1.21.11')],
+    ['spigot', '26.1.2', findProperty('spigot2612Jar'), givenSha('spigot2612Sha256', '26.1.2')],
+    ['spigot', '26.2', findProperty('spigot262Jar'), givenSha('spigot262Sha256', '26.2')],
+    ['spigot', '26.3', findProperty('spigotJar'), givenSha('spigotJarSha256', '26.3')],
+]
+def matrixNames = []
+def leftOut = []
+plugwright.environments { envs ->
+    matrixTargets.each { target ->
+        def (platformName, version, buildOrJar, sha) = target
+        if (platformName == 'spigot' && buildOrJar == null) {
+            return
+        }
+        def home = version.startsWith('1.') ? java21Home : java25Home
+        if (home == null) {
+            leftOut << "${platformName} ${version}"
+            return
+        }
+        def envName = "${platformName}-${version.replace('.', '_')}"
+        matrixNames << envName
+        envs.create(envName, me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
+            spec.includeInMatrix.set(false)
+            spec.platform.set(platformName)
+            spec.minecraftVersion.set(version)
+            if (platformName == 'spigot') {
+                spec.serverJar.set(new File(buildOrJar.toString()))
+            } else {
+                spec.serverBuild.set(buildOrJar as int)
+            }
+            if (sha != null) {
+                spec.serverSha256.set(sha.toString())
+            }
+            spec.javaHome.set(new File(home))
+            spec.acceptEula.set(true)
+            spec.port.set(e2eBlock + 3)
+            spec.rconPort.set(e2eBlock + 13)
+            spec.jvmArgs.set(e2eJvmArgs(e2eBlock + 3))
+            spec.writeFiles { files -> stageE2eFiles(files) }
+            spec.installKitHelper.set(true)
+            spec.startTimeoutSeconds.set(300)
+        }
+    }
+}
+plugwright.matrices { m ->
+    m.register('versions') { matrix ->
+        matrix.environments.addAll(matrixNames)
+        matrix.testFiles.set('smoke')
+    }
+}
+tasks.register('e2eMatrix') {
+    group = 'verification'
+    description = 'The smoke suite on every supported Paper, Folia and Spigot version'
+    dependsOn 'plugwrightMatrixVersions'
+    def missing = leftOut
+    doFirst {
+        if (!missing.isEmpty()) {
+            logger.warn("e2eMatrix: left out ${missing.join(', ')}: pass -Pe2eJava21Home=<JDK 21> to run 1.21.x")
+        }
+    }
+}
+
