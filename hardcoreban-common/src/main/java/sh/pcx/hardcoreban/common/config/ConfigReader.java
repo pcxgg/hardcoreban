@@ -36,6 +36,11 @@ public final class ConfigReader {
         return source.get(path) != null;
     }
 
+    /** Whether {@code path} holds a section (an empty one included). */
+    public boolean isSection(String path) {
+        return source.get(path) instanceof Map<?, ?>;
+    }
+
     public String string(String path, String def) {
         Object value = source.get(path);
         if (value == null) {

@@ -34,6 +34,11 @@ public record RankSettings(String name, int priority, BanDuration banDuration, L
                 reader.problem("ranks." + key + ": rank names may only use letters, digits, - and _; ignoring it");
                 continue;
             }
+            if (!reader.isSection("ranks." + key)) {
+                reader.problem("ranks." + key + ": expected a section with priority, ban-duration, ladder or lives; "
+                        + "ignoring it");
+                continue;
+            }
             String base = "ranks." + key + ".";
             BanDuration duration = reader.has(base + "ban-duration") ? reader.duration(base + "ban-duration", "24h")
                     : null;

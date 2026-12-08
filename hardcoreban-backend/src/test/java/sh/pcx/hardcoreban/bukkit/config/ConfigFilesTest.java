@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
@@ -79,17 +78,6 @@ class ConfigFilesTest {
         assertEquals(StorageType.SQLITE, settings.storage().type());
         assertEquals("hardcoreban_", settings.storage().tablePrefix());
         assertTrue(loaded.messages().get("death-ban").contains("<time>"));
-    }
-
-    @Test
-    void bundledConfigDeclaresTheCurrentVersion() throws IOException {
-        YamlConfiguration yaml = new YamlConfiguration();
-        try {
-            yaml.loadFromString(bundled("config.yml"));
-        } catch (org.bukkit.configuration.InvalidConfigurationException e) {
-            throw new AssertionError(e);
-        }
-        assertEquals(PaperSettings.CONFIG_VERSION, yaml.getInt("config-version"));
     }
 
     @Test

@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `pending-writes.bin` that cannot be read (damaged, or written by a newer HardcoreBan) is moved
   to `pending-writes.bin.unreadable-<time>` instead of being overwritten by the next change that
   cannot be saved; the log says where it went.
+- An entry under `ranks` that is not a section (`vip: 5`) is reported and ignored at start-up and
+  on reload, instead of silently becoming a rank without settings.
 
 ### Migration
 - A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the
