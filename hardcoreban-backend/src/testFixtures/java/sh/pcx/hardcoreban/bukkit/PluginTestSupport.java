@@ -25,7 +25,7 @@ import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanSource;
 
 /**
- * A MockBukkit server with HardcoreBan enabled on SQLite in a temporary data folder. The
+ * Test kit: a MockBukkit server with HardcoreBan enabled on SQLite in a temporary data folder. The
  * BanService works for real (storage thread, SQLite file); helpers tick the server while
  * waiting for it.
  */
