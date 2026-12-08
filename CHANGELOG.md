@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `service` section in `config.yml` with a switch for each of these (`enabled`, `updates`,
   `announcements`, `compatibility`, `changelog`, `languages`, `reports`), all on by default, and
   the permissions `hardcoreban.notify`, `.changelog`, `.language` and `.report` (default op).
+  A command whose switch is off is left out of help and tab completion, and says which switch
+  to turn on when it is run.
 
 ### Migration
 - A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the

@@ -150,15 +150,41 @@ class ServiceCommandsTest extends PluginTestSupport {
     }
 
     @Test
-    void theCommandsAreGoneWhileTheirSwitchIsOff() throws IOException {
+    void aSwitchedOffCommandSaysWhichSwitchAndIsLeftOutOfHelpAndCompletion() throws IOException {
         restartWithConfig(config -> config.replace("  reports: true", "  reports: false")
                 .replace("  languages: true", "  languages: false"));
         consoleLines();
         console("hardcoreban report");
         console("hardcoreban language download de");
-        assertEquals(List.of("You don't have permission to do that.", "You don't have permission to do that."),
-                consoleLines());
+        List<String> lines = consoleLines();
+        assertEquals("This needs the PCX service, which is switched off in config.yml (service.reports).", lines.get(0));
+        assertEquals("This needs the PCX service, which is switched off in config.yml (service.languages).",
+                lines.get(1));
         assertTrue(reports.isEmpty());
+
+        HardcoreBanCommand command = new HardcoreBanCommand(plugin);
+        assertEquals(List.of(), command.complete(server.getConsoleSender(), new String[] {"rep"}));
+        assertEquals(List.of(), command.complete(server.getConsoleSender(), new String[] {"lang"}));
+        console("hardcoreban help");
+        List<String> help = consoleLines();
+        assertTrue(help.stream().noneMatch(line -> line.contains(" report ") || line.contains(" language ")),
+                help.toString());
+
+        // Without the permission it stays a plain refusal.
+        PlayerMock player = server.addPlayer("Alice");
+        player.performCommand("hardcoreban report");
+        assertEquals(List.of("You don't have permission to do that."), lines(player));
+    }
+
+    @Test
+    void theMasterSwitchIsNamedWhenTheServiceIsOff() throws IOException {
+        restartWithConfig(config -> config.replaceFirst("(?m)^  enabled: true(\\R  # Tell admins)",
+                "  enabled: false$1"));
+        assertFalse(plugin.settings().service().enabled(), "the switch was found");
+        consoleLines();
+        console("hardcoreban changelog");
+        assertEquals(List.of("This needs the PCX service, which is switched off in config.yml (service.enabled)."),
+                consoleLines());
     }
 
     @Test

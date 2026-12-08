@@ -130,7 +130,8 @@ or `permanent`. Player names are looked up in HardcoreBan's own records, so offl
 `display` only shows up while a display is enabled, and `revive` only shows up for players without
 `hardcoreban.revive` while the revive item is enabled. `gui`, `stats` and `top` can be switched off
 in `config.yml` (`admin-gui.enabled`, `stats.enabled`); they are on by default. `changelog`,
-`language` and `report` have their switches under `service` (see [Update notices](#update-notices)).
+`language` and `report` have their switches under `service` (see [Update notices](#update-notices));
+while one is off, the command is left out of help and tab completion and names the switch when run.
 
 ## Permissions
 

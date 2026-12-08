@@ -215,6 +215,7 @@ service-incompatible: "<red>HardcoreBan <version> ne prend pas en charge Minecra
 service-unsafe: "<red>HardcoreBan <version> a un problème connu : <reason>. Mets à jour vers <fixed>. <gray><url>"
 service-unsafe-unfixed: "<red>HardcoreBan <version> a un problème connu : <reason>. Il n'y a pas encore de correctif. <gray><url>"
 service-unreachable: "<red>Le service PCX est injoignable (<error>) ; réessaie plus tard."
+service-off: "<red>Ceci nécessite le service PCX, qui est désactivé dans config.yml (<setting>)."
 
 changelog-header: "<gold>Versions de <bold>HardcoreBan</bold></gold> <gray>(ce serveur utilise <version>)"
 changelog-release: "<yellow><version></yellow> <gray><date>"

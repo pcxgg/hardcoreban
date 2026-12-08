@@ -136,7 +136,12 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             return true;
         }
         if (!allowed(sub, sender)) {
-            send(sender, "no-permission");
+            String off = serviceSwitchOff(sub, sender);
+            if (off != null) {
+                send(sender, "service-off", "setting", off);
+            } else {
+                send(sender, "no-permission");
+            }
             return true;
         }
         sub.handler().run(sender, label, Arrays.copyOfRange(args, 1, args.length));
@@ -162,6 +167,23 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
             case "report" -> settings.service().reports() && sender.hasPermission(sub.permission());
             default -> sender.hasPermission(sub.permission());
         };
+    }
+
+    /**
+     * For a PCX service command the sender has the permission for, but whose switch is off: the
+     * switch to turn on ({@code service.enabled} first, then the command's own); otherwise null.
+     */
+    private String serviceSwitchOff(Subcommand sub, CommandSender sender) {
+        String part = switch (sub.name()) {
+            case "changelog" -> "changelog";
+            case "language" -> "languages";
+            case "report" -> "reports";
+            default -> null;
+        };
+        if (part == null || !sender.hasPermission(sub.permission())) {
+            return null;
+        }
+        return plugin.settings().service().enabled() ? "service." + part : "service.enabled";
     }
 
     private Subcommand find(String word) {

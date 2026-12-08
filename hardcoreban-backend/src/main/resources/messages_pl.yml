@@ -215,6 +215,7 @@ service-incompatible: "<red>HardcoreBan <version> nie obsługuje Minecrafta <min
 service-unsafe: "<red>HardcoreBan <version> ma znany problem: <reason>. Zaktualizuj do <fixed>. <gray><url>"
 service-unsafe-unfixed: "<red>HardcoreBan <version> ma znany problem: <reason>. Nie ma jeszcze poprawki. <gray><url>"
 service-unreachable: "<red>Nie udało się połączyć z usługą PCX (<error>); spróbuj później."
+service-off: "<red>To wymaga usługi PCX, która jest wyłączona w config.yml (<setting>)."
 
 changelog-header: "<gold>Wersje <bold>HardcoreBan</bold></gold> <gray>(ten serwer używa <version>)"
 changelog-release: "<yellow><version></yellow> <gray><date>"
