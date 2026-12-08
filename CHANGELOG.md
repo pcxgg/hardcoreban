@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to turn on when it is run. `/hcb reload` applies the switches at once: switching `updates`,
   `announcements` or `compatibility` on asks the service right away, and switching all three off
   stops the six-hourly check.
+- MySQL/MariaDB storage uses MariaDB's JDBC driver when a server ships it instead of MySQL's,
+  and a server with neither says in the console which drivers were looked for and what to do;
+  HardcoreBan then runs as during a database outage (`fail-closed`) instead of a pool error.
 
 ### Fixed
 - SQLite: starting while another program (a backup, a database tool) has the database file open
