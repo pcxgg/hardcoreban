@@ -244,7 +244,10 @@ class DeathFeaturesTest extends PluginTestSupport {
         await("Bob's reward", () -> stats(bob).lives() == 3);
         await("the death record", () -> deaths(alice.getUniqueId()).size() == 1);
         assertTrue(deaths(alice.getUniqueId()).get(0).killerRewarded());
-        assertTrue(lines(bob).contains("You gained a life for killing Alice! 3 of 5 lives."));
+        // The message is sent from the player's own scheduler after the reward is stored, so it can
+        // arrive a moment after the stored lives change; wait for it instead of reading at once.
+        await("Bob's reward message",
+                () -> lines(bob).contains("You gained a life for killing Alice! 3 of 5 lives."));
 
         alice.respawn();
         alice.setKiller(bob);
