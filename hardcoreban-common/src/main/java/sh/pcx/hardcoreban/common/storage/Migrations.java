@@ -28,8 +28,11 @@ import java.util.List;
  * feature later never needs another migration.
  *
  * <p>Every step is written to be re-runnable: MySQL commits DDL implicitly, so a step that dies
- * half-way must be able to start over. Re-runnable steps also let two servers that start together
- * on one empty database both migrate it: the second to record a version takes it as done.
+ * half-way must be able to start over. Two servers that start together on one database do not
+ * migrate it side by side: on MySQL/MariaDB the version check and the steps run under a named
+ * lock ({@code GET_LOCK}), so the second waits and then finds the work done; on SQLite each step
+ * is a transaction that holds the file's write lock. A server that still records a version
+ * another has recorded takes it as done.
  */
 public final class Migrations {
 
@@ -108,6 +111,60 @@ public final class Migrations {
                 throw new IllegalStateException("schema step " + (i + 1) + " is numbered " + steps.get(i).version());
             }
         }
+        if (dialect != SqlDialect.MYSQL) {
+            // SQLite: each step is one transaction that takes the file's write lock at BEGIN; a
+            // second server waits for it, then finds the 1.1.x table renamed and the version taken.
+            return migrateLocked(connection, dialect, prefix, steps, now);
+        }
+        // MySQL commits DDL on its own, so a step cannot be one transaction. Two servers upgrading
+        // one database at once would both import the 1.1.x rows (or fail half-way): the check and
+        // the steps run under a lock the database server holds for this connection.
+        lock(connection);
+        Result result;
+        try {
+            result = migrateLocked(connection, dialect, prefix, steps, now);
+        } catch (SQLException | RuntimeException e) {
+            try {
+                unlock(connection);
+            } catch (SQLException unlockError) {
+                // A connection that is gone has given up its lock with it.
+                e.addSuppressed(unlockError);
+            }
+            throw e;
+        }
+        unlock(connection);
+        return result;
+    }
+
+    /** How long a server waits for another one that is migrating the same database. */
+    static final int LOCK_TIMEOUT_SECONDS = 60;
+
+    /**
+     * The named lock for this database: GET_LOCK names are server-wide, so the database's name is
+     * part of it. The 1.1.x table has no prefix, so neither does the lock.
+     */
+    private static final String LOCK_NAME = "CONCAT('hardcoreban.migrate.', MD5(DATABASE()))";
+
+    private static void lock(Connection connection) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT GET_LOCK(" + LOCK_NAME + ", ?)")) {
+            statement.setInt(1, LOCK_TIMEOUT_SECONDS);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next() || rows.getInt(1) != 1) {
+                    throw new SQLException("Another server has been preparing this database for more than "
+                            + LOCK_TIMEOUT_SECONDS + " seconds; trying again later");
+                }
+            }
+        }
+    }
+
+    private static void unlock(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.executeQuery("SELECT RELEASE_LOCK(" + LOCK_NAME + ")").close();
+        }
+    }
+
+    private static Result migrateLocked(Connection connection, SqlDialect dialect, String prefix, List<Step> steps,
+                                        long now) throws SQLException {
         int target = steps.size();
         String versionTable = prefix + "schema_version";
         try (Statement statement = connection.createStatement()) {

@@ -14,6 +14,12 @@ import java.sql.Statement;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import sh.pcx.hardcoreban.common.model.Ban;
@@ -384,6 +390,56 @@ abstract class StorageContractTest extends StorageContract {
         assertEquals(2, storage.loadActiveBans().size());
         assertEquals(4, storage.loadPlayers().size());
         assertEquals(4, count(Migrations.LEGACY_BACKUP_TABLE, null));
+    }
+
+    /**
+     * Two servers upgrading the same 1.1.x database at once (two backends restarted together on
+     * 2.x): both start, the 1.1.x rows are imported exactly once, and exactly one of them reports
+     * the import.
+     */
+    @Test
+    void twoServersUpgradingA11xDatabaseAtOnceImportItOnce() throws Exception {
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 8; round++) {
+                dropAll();
+                dropLegacyTables();
+                infos.clear();
+                createLegacyTable(System.currentTimeMillis());
+                SqlBanStorage one = open(false);
+                SqlBanStorage two = open(false);
+                CyclicBarrier start = new CyclicBarrier(2);
+                Future<?> a = threads.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    one.init();
+                    return null;
+                });
+                Future<?> b = threads.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    two.init();
+                    return null;
+                });
+                try {
+                    a.get(60, TimeUnit.SECONDS);
+                    b.get(60, TimeUnit.SECONDS);
+                } catch (ExecutionException e) {
+                    throw new AssertionError("round " + round + ": " + e.getCause(), e.getCause());
+                }
+                one.close();
+                two.close();
+
+                assertEquals(Migrations.CURRENT_VERSION, schemaVersion(), "round " + round);
+                assertEquals(4, count(settings.table("ban_history"), null), "round " + round);
+                assertEquals(2, count(settings.table("active_bans"), null), "round " + round);
+                assertEquals(4, count(settings.table("players"), null), "round " + round);
+                assertFalse(Migrations.tableExists(rawConnection(), Migrations.LEGACY_TABLE), "round " + round);
+                assertEquals(4, count(Migrations.LEGACY_BACKUP_TABLE, null), "round " + round);
+                assertEquals(1, infos.stream().filter(line -> line.contains("imported 4 ban(s) from 1.1.x")).count(),
+                        "round " + round + ": " + infos);
+            }
+        } finally {
+            threads.shutdownNow();
+        }
     }
 
     private Connection connection;

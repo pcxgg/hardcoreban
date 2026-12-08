@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two servers starting at the same moment on one new database (two backends behind a proxy
   sharing MySQL/MariaDB) both start: the second no longer stops with "Cannot prepare the
   database: Duplicate entry '2' for key 'PRIMARY'".
+- Two servers upgrading the same 1.1.x MySQL/MariaDB database at once no longer both import the
+  1.1.x bans (one stopped with "Cannot prepare the database: Failed to read auto-increment value
+  from storage engine"): the second waits for the first and finds the import done.
 - A new player reaching two servers on one shared database at the same moment no longer logs
   "Could not save player data ... Deadlock found" and leaves the change waiting ten seconds for a
   retry: the save is run again at once.
