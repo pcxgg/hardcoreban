@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { poll, sleep } from '@plugwright/runner';
-import type { PlayerWrapper, ServerWrapper } from '@plugwright/runner';
+import type { ExpectedGain, NeverClick, PlayerWrapper, ServerWrapper } from '@plugwright/runner';
 
 // Shared helpers for the HardcoreBan specs. The server is configured by the plugwright block
 // in hardcoreban-backend/build.gradle: hardcore world "world" (with its Nether and End),
@@ -207,3 +207,97 @@ export async function serverInventory(server: ServerWrapper, player: PlayerWrapp
     }
     return match[1];
 }
+
+// ------------------------------------------------------------------ the platform (test kit)
+
+/** What `/hcb info` names the platform, by the platform the environment runs (`server.platform`). */
+export const PLATFORMS: Record<string, string> = { paper: 'Paper', folia: 'Folia', spigot: 'Spigot' };
+
+// ------------------------------------------------------------------ menus (test kit)
+
+/**
+ * The commands that open HardcoreBan's menus, for the menu crawler and the GUI fuzzer
+ * (menus.spec.ts, on-demand/fuzz.spec.ts): the admin menu of active bans, and from it each ban's
+ * menu. The permissions a bot needs for the menu and its buttons.
+ */
+export const MENU_ENTRIES = ['hcb gui'];
+export const MENU_PERMISSIONS = ['hardcoreban.gui', 'hardcoreban.ban', 'hardcoreban.unban', 'hardcoreban.history'];
+
+/**
+ * Buttons the crawler and the fuzzer must never click: Pardon lifts the ban the menu shows, after
+ * which the menu is gone and the rest of the crawl or fuzz has nothing to work on.
+ */
+export const NEVER_CLICK: NeverClick[] = [{ menu: 'Ban of ', item: /Pardon/ }];
+
+/** No HardcoreBan menu gives the player anything. */
+export const EXPECTED_GAINS: ExpectedGain[] = [];
+
+/**
+ * The bans the menus show while they are crawled or fuzzed: one with an end (so its menu has
+ * the shorten and extend buttons) and one permanent. Ten years, so a fuzzer that clicks
+ * "Shorten by 1d" a few hundred times never ends it.
+ */
+export const MENU_BANS = [
+    { name: 'HcbMenuTimed', duration: '3650d' },
+    { name: 'HcbMenuForever', duration: 'permanent' },
+];
+
+/**
+ * Prepares a server for the menu specs: lifts every other active ban (the list menu shows them
+ * all, and earlier specs may have left one running), bans {@link MENU_BANS} afresh, and gives
+ * the bot the menu permissions. Returns a function that lifts the menu bans again.
+ */
+export async function prepareMenus(server: ServerWrapper, player: PlayerWrapper): Promise<() => Promise<void>> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const list = await run(server, 'hcb list');
+        const names = [...list.matchAll(/^\s*- (\S+): /gm)].map(match => match[1]);
+        if (names.length === 0) {
+            break;
+        }
+        for (const name of names) {
+            await run(server, `hcb unban ${name} e2e`);
+        }
+    }
+    for (const ban of MENU_BANS) {
+        const reply = await run(server, `hcb ban ${offlineUuid(ban.name)} ${ban.duration} e2e menus`);
+        if (!reply.includes('Banned')) {
+            throw new Error(`Could not ban ${ban.name}: ${reply}`);
+        }
+    }
+    for (const permission of MENU_PERMISSIONS) {
+        await setPermission(server, player, permission, true);
+    }
+    return async () => {
+        for (const ban of MENU_BANS) {
+            await run(server, `hcb unban ${offlineUuid(ban.name)} e2e`);
+        }
+    };
+}
+
+/**
+ * A menu map with what changes from run to run taken out, so it can be compared with the
+ * committed snapshot: each name in `names` (the bots') becomes PLAYER (and its id form `player`),
+ * every duration ("3s", "1m 20s", "3649d 23h") becomes T, and every date and time of day
+ * ("2026-12-08 16:12", the history's) becomes DATE.
+ */
+export function stableMenuMap<T>(map: T, names: string[]): T {
+    let text = JSON.stringify(map);
+    for (const name of names) {
+        const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        text = text.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'PLAYER');
+        if (id) {
+            text = text.replace(new RegExp(`\\b${id}\\b`, 'g'), 'player');
+        }
+    }
+    text = text.replace(/\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?\b/g, 'DATE');
+    text = text.replace(/\b\d+[smhd](?: \d+[smhd])*\b/g, 'T');
+    return JSON.parse(text) as T;
+}
+
+// ------------------------------------------------------------------ load and soak (test kit)
+
+/**
+ * The player commands of HardcoreBan (permission default true) the load and soak bots run:
+ * their own statistics, the top lists, help.
+ */
+export const LOAD_COMMANDS = ['/hcb stats', '/hcb top', '/hcb help'];

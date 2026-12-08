@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "entries": [
+    "hcb gui"
+  ],
+  "menus": [
+    {
+      "id": "hardcore-bans-1-1",
+      "title": "Hardcore bans (1/1)",
+      "size": 54,
+      "windowType": "minecraft:generic_9x6",
+      "depth": 0,
+      "path": {
+        "entry": "hcb gui",
+        "clicks": []
+      },
+      "slots": [
+        {
+          "slot": 0,
+          "type": "player_head",
+          "count": 1,
+          "name": "b15169eb-6d28-3699-8cec-4e5a818937b9",
+          "lore": [
+            "Time left: T",
+            "Source: admin",
+            "Banned by: Rcon",
+            "Reason: e2e menus",
+            "Click for actions"
+          ],
+          "leadsTo": {
+            "kind": "menu",
+            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9"
+          }
+        },
+        {
+          "slot": 1,
+          "type": "player_head",
+          "count": 1,
+          "name": "7cb95a20-8b4d-3f5b-86f3-9d03c29fd762",
+          "lore": [
+            "Time left: permanent",
+            "Source: admin",
+            "Banned by: Rcon",
+            "Reason: e2e menus",
+            "Click for actions"
+          ],
+          "leadsTo": {
+            "kind": "menu",
+            "menu": "ban-of-7cb95a20-8b4d-3f5b-86f3-9d03c29fd762"
+          }
+        },
+        {
+          "slot": 49,
+          "type": "barrier",
+          "count": 1,
+          "name": "Close",
+          "lore": [],
+          "leadsTo": {
+            "kind": "close"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+      "title": "Ban of b15169eb-6d28-3699-8cec-4e5a818937b9",
+      "size": 27,
+      "windowType": "minecraft:generic_9x3",
+      "depth": 1,
+      "path": {
+        "entry": "hcb gui",
+        "clicks": [
+          0
+        ]
+      },
+      "slots": [
+        {
+          "slot": 4,
+          "type": "player_head",
+          "count": 1,
+          "name": "b15169eb-6d28-3699-8cec-4e5a818937b9",
+          "lore": [
+            "Time left: T",
+            "Length: T",
+            "Source: admin",
+            "Banned by: Rcon",
+            "Reason: e2e menus"
+          ],
+          "leadsTo": {
+            "kind": "nothing"
+          }
+        },
+        {
+          "slot": 10,
+          "type": "lime_stained_glass_pane",
+          "count": 1,
+          "name": "Shorten by T",
+          "lore": [],
+          "leadsTo": {
+            "kind": "menu",
+            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+            "messages": [
+              "The ban of b15169eb-6d28-3699-8cec-4e5a818937b9 now ends in T."
+            ]
+          }
+        },
+        {
+          "slot": 11,
+          "type": "lime_stained_glass_pane",
+          "count": 1,
+          "name": "Shorten by T",
+          "lore": [],
+          "leadsTo": {
+            "kind": "menu",
+            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+            "messages": [
+              "The ban of b15169eb-6d28-3699-8cec-4e5a818937b9 now ends in T."
+            ]
+          }
+        },
+        {
+          "slot": 13,
+          "type": "milk_bucket",
+          "count": 1,
+          "name": "Pardon",
+          "lore": [
+            "Lift the ban now"
+          ],
+          "leadsTo": {
+            "kind": "skipped",
+            "reason": "neverClick"
+          }
+        },
+        {
+          "slot": 15,
+          "type": "red_stained_glass_pane",
+          "count": 1,
+          "name": "Extend by T",
+          "lore": [],
+          "leadsTo": {
+            "kind": "menu",
+            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+            "messages": [
+              "The ban of b15169eb-6d28-3699-8cec-4e5a818937b9 now ends in T."
+            ]
+          }
+        },
+        {
+          "slot": 16,
+          "type": "red_stained_glass_pane",
+          "count": 1,
+          "name": "Extend by T",
+          "lore": [],
+          "leadsTo": {
+            "kind": "menu",
+            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+            "messages": [
+              "The ban of b15169eb-6d28-3699-8cec-4e5a818937b9 now ends in T."
+            ]
+          }
+        },
+        {
+          "slot": 18,
+          "type": "arrow",
+          "count": 1,
+          "name": "Back to the list",
+          "lore": [],
+          "leadsTo": {
+            "kind": "menu",
+            "menu": "hardcore-bans-1-1"
+          }
+        },
+        {
+          "slot": 22,
+          "type": "book",
+          "count": 1,
+          "name": "Show the history",
+          "lore": [],
+          "leadsTo": {
+            "kind": "close",
+            "messages": [
+              "Ban history of b15169eb-6d28-3699-8cec-4e5a818937b9, newest first:",
+              " - DATE admin, T: active, T left"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ban-of-7cb95a20-8b4d-3f5b-86f3-9d03c29fd762",
+      "title": "Ban of 7cb95a20-8b4d-3f5b-86f3-9d03c29fd762",
+      "size": 27,
+      "windowType": "minecraft:generic_9x3",
+      "depth": 1,
+      "path": {
+        "entry": "hcb gui",
+        "clicks": [
+          1
+        ]
+      },
+      "slots": [
+        {
+          "slot": 4,
+          "type": "player_head",
+          "count": 1,
+          "name": "7cb95a20-8b4d-3f5b-86f3-9d03c29fd762",
+          "lore": [
+            "Time left: permanent",
+            "Length: permanent",
+            "Source: admin",
+            "Banned by: Rcon",
+            "Reason: e2e menus"
+          ],
+          "leadsTo": {
+            "kind": "nothing"
+          }
+        },
+        {
+          "slot": 13,
+          "type": "milk_bucket",
+          "count": 1,
+          "name": "Pardon",
+          "lore": [
+            "Lift the ban now"
+          ],
+          "leadsTo": {
+            "kind": "skipped",
+            "reason": "neverClick"
+          }
+        },
+        {
+          "slot": 18,
+          "type": "arrow",
+          "count": 1,
+          "name": "Back to the list",
+          "lore": [],
+          "leadsTo": {
+            "kind": "menu",
+            "menu": "hardcore-bans-1-1"
+          }
+        },
+        {
+          "slot": 22,
+          "type": "book",
+          "count": 1,
+          "name": "Show the history",
+          "lore": [],
+          "leadsTo": {
+            "kind": "close",
+            "messages": [
+              "Ban history of 7cb95a20-8b4d-3f5b-86f3-9d03c29fd762, newest first:",
+              " - DATE admin, permanent: active, permanent left"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "notes": []
+}
