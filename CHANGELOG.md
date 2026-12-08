@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   join. Nothing about the server is sent, and when the service cannot be reached nothing changes.
 - `/hcb changelog`: the recent releases.
 - `/hcb language download <code>`: downloads a translation, checks it and saves it as
-  `messages_<code>.yml`; `language` then accepts that code. An edited copy is kept as a backup.
+  `messages_<code>.yml`; `language` then accepts that code. A copy you edited is kept as a backup;
+  the plugin's own copy and an unedited download are simply replaced.
 - `/hcb report [notes]`: shows an error report (the last error, versions and `config.yml` with
   passwords, addresses and links stripped) and sends it only with `/hcb report confirm`.
 - A `service` section in `config.yml` with a switch for each of these (`enabled`, `updates`,

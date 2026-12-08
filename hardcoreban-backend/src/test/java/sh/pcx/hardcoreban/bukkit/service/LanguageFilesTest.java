@@ -28,18 +28,18 @@ class LanguageFilesTest {
 
     @Test
     void aNewFileIsWrittenWithItsHeader() throws IOException {
-        LanguageFiles.Saved saved = LanguageFiles.save(folder, "de", V1);
+        LanguageFiles.Saved saved = LanguageFiles.save(folder, "de", V1, null);
         assertEquals("messages_de.yml", saved.file());
         assertNull(saved.backup());
         assertTrue(file().startsWith(LanguageFiles.HEADER));
         assertTrue(file().endsWith(V1));
-        assertFalse(LanguageFiles.edited(file()));
+        assertFalse(LanguageFiles.edited(file(), null));
     }
 
     @Test
     void anUneditedDownloadIsReplacedWithoutABackup() throws IOException {
-        LanguageFiles.save(folder, "de", V1);
-        LanguageFiles.Saved saved = LanguageFiles.save(folder, "de", V2);
+        LanguageFiles.save(folder, "de", V1, null);
+        LanguageFiles.Saved saved = LanguageFiles.save(folder, "de", V2, null);
         assertNull(saved.backup());
         assertTrue(file().endsWith(V2));
         try (var files = Files.list(folder)) {
@@ -49,10 +49,10 @@ class LanguageFilesTest {
 
     @Test
     void anEditedFileIsKeptAsABackupFirst() throws IOException {
-        LanguageFiles.save(folder, "de", V1);
+        LanguageFiles.save(folder, "de", V1, null);
         Files.writeString(folder.resolve("messages_de.yml"), file() + "help-info: \"Mein Text\"\n");
 
-        LanguageFiles.Saved saved = LanguageFiles.save(folder, "de", V2);
+        LanguageFiles.Saved saved = LanguageFiles.save(folder, "de", V2, null);
 
         assertTrue(saved.backup().startsWith("messages_de.yml.backup-"), saved.backup());
         assertTrue(Files.readString(folder.resolve(saved.backup())).contains("Mein Text"));
@@ -62,18 +62,37 @@ class LanguageFilesTest {
     @Test
     void aFileTheAdminWroteThemselvesIsKeptAsABackup() throws IOException {
         Files.writeString(folder.resolve("messages_de.yml"), "no-permission: \"selbst geschrieben\"\n");
-        assertTrue(LanguageFiles.save(folder, "de", V1).backup() != null);
+        assertTrue(LanguageFiles.save(folder, "de", V1, null).backup() != null);
+    }
+
+    @Test
+    void thePluginsOwnCopyIsReplacedWithoutABackup() throws IOException {
+        String bundled = "# MACHINE-DRAFTED\n" + V1;
+        Files.writeString(folder.resolve("messages_de.yml"), bundled.replace("\n", "\r\n"));
+        LanguageFiles.Saved saved = LanguageFiles.save(folder, "de", V2, bundled);
+        assertNull(saved.backup());
+        assertTrue(file().endsWith(V2));
+        try (var files = Files.list(folder)) {
+            assertEquals(1, files.count(), "no backup");
+        }
+    }
+
+    @Test
+    void anEditedCopyOfThePluginsOwnIsKeptAsABackup() throws IOException {
+        String bundled = "# MACHINE-DRAFTED\n" + V1;
+        Files.writeString(folder.resolve("messages_de.yml"), bundled + "help-info: \"Mein Text\"\n");
+        assertTrue(LanguageFiles.save(folder, "de", V2, bundled).backup() != null);
     }
 
     @Test
     void theSameDownloadTwiceChangesNothing() throws IOException {
-        LanguageFiles.save(folder, "de", V1);
-        assertTrue(LanguageFiles.save(folder, "de", V1).unchanged());
+        LanguageFiles.save(folder, "de", V1, null);
+        assertTrue(LanguageFiles.save(folder, "de", V1, null).unchanged());
     }
 
     @Test
     void textThatIsNotYamlIsNeverWritten() {
-        assertThrows(IOException.class, () -> LanguageFiles.save(folder, "de", "a: [unclosed\n"));
+        assertThrows(IOException.class, () -> LanguageFiles.save(folder, "de", "a: [unclosed\n", null));
         assertFalse(Files.exists(folder.resolve("messages_de.yml")));
     }
 }

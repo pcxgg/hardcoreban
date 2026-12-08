@@ -1,6 +1,7 @@
 package sh.pcx.hardcoreban.bukkit.command;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -853,7 +854,7 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 return;
             }
             try {
-                saved.complete(LanguageFiles.save(folder, code, file.text()));
+                saved.complete(LanguageFiles.save(folder, code, file.text(), bundledMessages(code)));
             } catch (IOException | RuntimeException e) {
                 saved.completeExceptionally(e);
             }
@@ -869,6 +870,16 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 send(sender, "language-backup", "backup", result.backup());
             }
         }, error -> send(sender, "language-failed", "code", code, "error", error));
+    }
+
+    /** The messages file the plugin jar carries for {@code code}, null when it carries none. */
+    private String bundledMessages(String code) throws IOException {
+        if (!PaperSettings.LANGUAGES.contains(code)) {
+            return null;
+        }
+        try (InputStream in = plugin.getResource(ConfigFiles.messagesFile(code))) {
+            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     /**

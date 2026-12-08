@@ -112,6 +112,24 @@ class ServiceCommandsTest extends PluginTestSupport {
     }
 
     @Test
+    void downloadingOverTheBundledCopyMakesNoBackup() throws IOException {
+        Path config = plugin.getDataFolder().toPath().resolve("config.yml");
+        Files.writeString(config, Files.readString(config).replace("language: \"en\"", "language: \"de\""));
+        console("hardcoreban reload");
+        Path file = plugin.getDataFolder().toPath().resolve("messages_de.yml");
+        assertTrue(Files.readString(file).contains("MACHINE-DRAFTED"), "the bundled copy was written");
+        consoleLines();
+
+        console("hardcoreban language download de");
+        awaitConsole("messages_de.yml");
+
+        assertTrue(Files.readString(file).endsWith(GERMAN));
+        try (var files = Files.list(plugin.getDataFolder().toPath())) {
+            assertTrue(files.noneMatch(path -> path.getFileName().toString().contains(".backup-")), "no backup");
+        }
+    }
+
+    @Test
     void aMissingTranslationOrEnglishIsSaidAndNothingIsWritten() {
         console("hardcoreban language download fr");
         awaitConsole("could not be downloaded");

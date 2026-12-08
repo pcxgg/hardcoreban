@@ -15,8 +15,9 @@ import sh.pcx.hardcoreban.common.pcxapi.ServiceClient;
 /**
  * Writes a translation downloaded from the PCX service as {@code messages_<code>.yml} in the data
  * folder, where the language setting finds it. The file starts with a header holding the SHA-256
- * of the downloaded text, so a later download can tell whether the admin edited it: an unedited
- * file is replaced, an edited one is first copied to {@code messages_<code>.yml.backup-<time>}.
+ * of the downloaded text, so a later download can tell whether the admin edited it: a file that
+ * is still the last download, or still the copy bundled with the plugin, is replaced; any other
+ * is first copied to {@code messages_<code>.yml.backup-<time>}.
  * The text is only ever parsed as YAML. Blocking file work: off the main thread.
  */
 public final class LanguageFiles {
@@ -42,9 +43,10 @@ public final class LanguageFiles {
     /**
      * Saves {@code text} for {@code code}.
      *
+     * @param bundled the plugin's own copy of this language's file, null when it has none
      * @throws IOException when the text is not valid YAML or the file cannot be written
      */
-    public static Saved save(Path dataFolder, String code, String text) throws IOException {
+    public static Saved save(Path dataFolder, String code, String text, String bundled) throws IOException {
         YamlConfiguration yaml = new YamlConfiguration();
         try {
             yaml.loadFromString(text);
@@ -62,7 +64,7 @@ public final class LanguageFiles {
             if (existing.equals(content)) {
                 return new Saved(name, null, true);
             }
-            if (edited(existing)) {
+            if (edited(existing, bundled)) {
                 backup = name + ".backup-" + LocalDateTime.now().format(STAMP);
                 Files.copy(target, dataFolder.resolve(backup), StandardCopyOption.REPLACE_EXISTING);
             }
@@ -74,10 +76,14 @@ public final class LanguageFiles {
     }
 
     /**
-     * Whether a messages file differs from what was downloaded: no header (the bundled copy or
-     * one the admin wrote), or a text that no longer matches the header's hash.
+     * Whether a messages file holds the admin's own text: it is not the plugin's bundled copy,
+     * and it has no download header (one the admin wrote) or a text that no longer matches the
+     * header's hash.
      */
-    static boolean edited(String existing) {
+    static boolean edited(String existing, String bundled) {
+        if (bundled != null && lines(existing).equals(lines(bundled))) {
+            return false;
+        }
         if (!existing.startsWith(HEADER)) {
             return true;
         }
@@ -88,5 +94,10 @@ public final class LanguageFiles {
         String recorded = existing.substring(HEADER.length(), newline).strip();
         String body = existing.substring(newline + 1);
         return !recorded.equals(ServiceClient.sha256(body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** The text with Windows line ends as plain ones, so an editor's conversion alone is no edit. */
+    private static String lines(String text) {
+        return text.replace("\r\n", "\n");
     }
 }
