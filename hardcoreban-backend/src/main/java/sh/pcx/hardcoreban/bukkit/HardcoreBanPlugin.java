@@ -146,7 +146,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
                 log,
                 new BanService.Options(false, storage.refreshIntervalMs(), storage.retryIntervalMs(), 0),
                 settings.failClosed(),
-                new PendingJournal(dataFolder().resolve("pending-writes.bin")));
+                new PendingJournal(dataFolder().resolve(PendingJournal.FILE_NAME)));
         webhook = new DiscordWebhook(log);
         enforcement = new Enforcement(this);
         service.setListener(enforcement);

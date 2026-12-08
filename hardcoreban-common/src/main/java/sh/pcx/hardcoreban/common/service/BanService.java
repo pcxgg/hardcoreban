@@ -1,6 +1,7 @@
 package sh.pcx.hardcoreban.common.service;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -165,11 +166,21 @@ public final class BanService {
                         }
                         journalOnDisk = true;
                     }
-                    log.warn(restored.size() + " unsaved change(s) from the last run were restored and "
-                            + "will be written once the database is reachable.");
+                    log.warn(restored.size() + " change(s) from the last run had not reached the database; they "
+                            + "were read back from " + journal.file().getFileName() + " and are written once it "
+                            + "is reachable.");
                 }
             } catch (IOException e) {
-                log.error("Could not read the pending-writes journal; it is left untouched", e);
+                // Set aside, or the next change that cannot be saved would overwrite it.
+                String problem = journal.file().getFileName() + " cannot be read (" + e.getMessage() + ")";
+                try {
+                    Path aside = journal.setAside(clock.getAsLong());
+                    log.error(problem + ". It was moved to " + aside.getFileName() + "; the changes in it are not "
+                            + "replayed.", e);
+                } catch (IOException moveFailed) {
+                    log.error(problem + ", and it could not be moved aside (" + moveFailed.getMessage() + "); the "
+                            + "changes in it are not replayed.", e);
+                }
             }
         }
         wake();

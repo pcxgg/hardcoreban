@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new player reaching two servers on one shared database at the same moment no longer logs
   "Could not save player data ... Deadlock found" and leaves the change waiting ten seconds for a
   retry: the save is run again at once.
+- A `pending-writes.bin` that cannot be read (damaged, or written by a newer HardcoreBan) is moved
+  to `pending-writes.bin.unreadable-<time>` instead of being overwritten by the next change that
+  cannot be saved; the log says where it went.
 
 ### Migration
 - A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the

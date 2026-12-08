@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -152,39 +154,35 @@ class BanServiceTest {
 
     // ------------------------------------------------------------------ never losing a ban
 
-    @Test
-    void aBanIsEnforcedAtOnceAndWrittenInTheBackground() {
-        BanService service = started();
-        service.ban(ban(ALICE, "Alice", 60_000));
-        assertEquals(Access.BANNED, service.check(ALICE).access(), "enforced before the write");
-        assertFalse(storage.active.containsKey(ALICE));
-        drain();
-        assertTrue(storage.active.containsKey(ALICE));
-    }
+    // Cached at once, written in the background, kept across a restart while the database is
+    // down, retried after the retry interval: the test kit's contract, in BanWriteContractTest
+    // and PlayerWriteContractTest.
 
+    /**
+     * A journal that cannot be read is moved aside: the next change that cannot be saved would
+     * otherwise overwrite it with the new queue.
+     */
     @Test
-    void aBanIssuedWhileTheDatabaseIsDownSurvivesARestart() throws Exception {
+    void anUnreadableJournalIsSetAsideAndNotOverwritten() throws Exception {
+        Files.writeString(dir.resolve("pending.bin"), "not a journal");
         BanService service = started();
+        assertTrue(warnings.stream().anyMatch(w -> w.startsWith("pending.bin cannot be read")), warnings.toString());
+
         storage.down = true;
         service.ban(ban(ALICE, "Alice", 3_600_000));
         drain();
-        assertEquals(Access.BANNED, service.check(ALICE).access());
-        assertEquals(1, service.status().pendingWrites());
-        assertTrue(Files.exists(dir.resolve("pending.bin")), "journalled while stuck");
         service.close();
 
-        // Restart with the database still down: the ban is still enforced.
-        BanService restarted = service(false, true, 0);
-        restarted.start();
-        drain();
-        assertEquals(Access.BANNED, restarted.check(ALICE).access());
-
-        storage.down = false;
-        advance(RETRY);
-        restarted.maintenance();
-        assertTrue(storage.active.containsKey(ALICE));
-        assertEquals(0, restarted.status().pendingWrites());
-        assertFalse(Files.exists(dir.resolve("pending.bin")), "journal removed once written");
+        assertEquals(List.of("not a journal"), Files.list(dir)
+                .filter(file -> file.getFileName().toString().startsWith("pending.bin.unreadable-"))
+                .map(file -> {
+                    try {
+                        return Files.readString(file);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }).toList());
+        assertTrue(Files.exists(dir.resolve("pending.bin")), "the new queue has a journal of its own");
     }
 
     @Test
@@ -225,23 +223,6 @@ class BanServiceTest {
                 .withBossBar(Boolean.FALSE), storage.players.get(ALICE));
     }
 
-    @Test
-    void writesAreRetriedOnlyAfterTheRetryInterval() {
-        BanService service = started();
-        storage.writesDown = true;
-        service.ban(ban(ALICE, "Alice", 3_600_000));
-        drain();
-        storage.writesDown = false;
-        service.maintenance();
-        assertFalse(storage.active.containsKey(ALICE));
-        advance(RETRY);
-        service.maintenance();
-        assertTrue(storage.active.containsKey(ALICE));
-    }
-
-    // ------------------------------------------------------------------ expiry
-
-    /** 1.1.x never restored online players at expiry; the service reports it as it happens. */
     @Test
     void expiredBansAreLiftedAndReported() {
         BanService service = started();

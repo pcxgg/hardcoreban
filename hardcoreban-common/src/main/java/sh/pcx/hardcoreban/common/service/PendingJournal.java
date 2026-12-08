@@ -27,6 +27,9 @@ import sh.pcx.hardcoreban.common.model.PlayerStats;
  */
 public final class PendingJournal {
 
+    /** The journal's name in the plugin's data folder. */
+    public static final String FILE_NAME = "pending-writes.bin";
+
     private static final int MAGIC = 0x48434232; // "HCB2"
     /** 2 adds the changed fields to a player save; a format 1 save wrote the whole row. */
     private static final int FORMAT = 2;
@@ -35,6 +38,22 @@ public final class PendingJournal {
 
     public PendingJournal(Path file) {
         this.file = file;
+    }
+
+    public Path file() {
+        return file;
+    }
+
+    /**
+     * Moves a journal that {@link #load} could not read out of the way, so the next save does not
+     * overwrite it: to {@code <name>.unreadable-<now>} next to it.
+     *
+     * @return where it went
+     */
+    public Path setAside(long now) throws IOException {
+        Path aside = file.resolveSibling(file.getFileName() + ".unreadable-" + now);
+        Files.move(file, aside, StandardCopyOption.REPLACE_EXISTING);
+        return aside;
     }
 
     public List<PendingOp> load() throws IOException {
