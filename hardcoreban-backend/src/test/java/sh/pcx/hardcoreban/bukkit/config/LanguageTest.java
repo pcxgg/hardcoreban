@@ -9,10 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -24,8 +20,6 @@ import sh.pcx.hardcoreban.common.config.PaperSettings;
 /** The language setting and the bundled translations. */
 class LanguageTest {
 
-    private static final Pattern TAG = Pattern.compile("<([a-z_]+)>");
-
     @TempDir
     Path folder;
 
@@ -35,31 +29,15 @@ class LanguageTest {
         return yaml;
     }
 
-    private static Set<String> tags(String template) {
-        Set<String> out = new TreeSet<>();
-        Matcher matcher = TAG.matcher(template);
-        while (matcher.find()) {
-            out.add(matcher.group(1));
-        }
-        return out;
-    }
-
     /**
-     * Every translation has every English key and nothing else, keeps each message's
-     * placeholders and formatting tags, and says it was drafted by machine.
+     * Every bundled translation says it was drafted by machine. (That it has every English key
+     * and keeps each message's tags is the test kit's MessagesContract.)
      */
     @ParameterizedTest
     @ValueSource(strings = {"de", "es", "fr", "it", "pl"})
-    void translationsAreCompleteAndKeepTheirPlaceholders(String language) throws Exception {
-        YamlConfiguration english = yaml(ConfigFilesTest.bundled("messages.yml"));
-        String text = ConfigFilesTest.bundled("messages_" + language + ".yml");
-        YamlConfiguration translation = yaml(text);
-
-        assertTrue(text.contains("MACHINE-DRAFTED"), "marked as machine-drafted");
-        assertEquals(english.getKeys(false), translation.getKeys(false));
-        for (String key : english.getKeys(false)) {
-            assertEquals(tags(english.getString(key)), tags(translation.getString(key)), language + ": " + key);
-        }
+    void translationsAreMarkedAsMachineDrafted(String language) throws Exception {
+        assertTrue(ConfigFilesTest.bundled("messages_" + language + ".yml").contains("MACHINE-DRAFTED"),
+                "marked as machine-drafted");
     }
 
     @Test
