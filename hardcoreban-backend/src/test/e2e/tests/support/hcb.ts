@@ -187,27 +187,6 @@ export async function setLives(server: ServerWrapper, player: PlayerWrapper, liv
     }
 }
 
-/**
- * "<stacks in the inventory> <item on the cursor> dropped=<item entities within 8 blocks>", as
- * the server sees it.
- */
-export async function serverInventory(server: ServerWrapper, player: PlayerWrapper): Promise<string> {
-    let reply = await run(server, `hcbe2e inv ${player.username}`);
-    // On Folia the snapshot is taken on the player's thread and fetched afterwards.
-    const pending = reply.match(/e2e-inv-pending (\d+)/);
-    if (pending) {
-        reply = await poll(async () => {
-            const result = await run(server, `hcbe2e invresult ${pending[1]}`);
-            return result.includes('e2e-inv-pending') ? undefined : result;
-        }, { timeout: 5_000, message: `no inventory snapshot of ${player.username}` });
-    }
-    const match = reply.match(/e2e-inv \S+ (\d+ \S+ dropped=\d+)/);
-    if (!match) {
-        throw new Error(`No inventory for ${player.username}: ${reply}`);
-    }
-    return match[1];
-}
-
 // ------------------------------------------------------------------ the platform (test kit)
 
 /** What `/hcb info` names the platform, by the platform the environment runs (`server.platform`). */
