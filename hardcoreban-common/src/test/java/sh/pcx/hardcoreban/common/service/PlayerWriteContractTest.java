@@ -13,6 +13,18 @@ class PlayerWriteContractTest extends DataServiceContract {
         return new UUID(0x9a7e, n);
     }
 
+    /**
+     * No: HardcoreBan announces nothing when the storage thread has saved a change. Its Discord
+     * webhook and command hooks fire when the change is made (in {@code Enforcement}, before the
+     * database has it), and {@link BanService.Listener} reports only changes read back from other
+     * servers. So the contract's announcement test is skipped here on SQLite and MariaDB alike:
+     * the contract always runs on SQLite, and {@code HARDCOREBAN_TEST_MYSQL_URL} does not reach it.
+     */
+    @Override
+    protected boolean announces() {
+        return false;
+    }
+
     @Override
     protected void change(BanService service, int n) {
         service.updateStats(player(n), "Player" + n, stats -> stats.withLives(n, clock.get()));
