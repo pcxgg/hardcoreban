@@ -5,29 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 import com.zaxxer.hikari.HikariDataSource;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import sh.pcx.hardcoreban.common.config.StorageSettings;
 import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanMode;
 import sh.pcx.hardcoreban.common.model.BanSource;
@@ -39,62 +27,19 @@ import sh.pcx.hardcoreban.common.model.LiftType;
 import sh.pcx.hardcoreban.common.model.PlayerStats;
 import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.service.PluginLog;
+import sh.pcx.hardcoreban.common.testkit.StorageContract;
 
-/** The behaviour every {@link BanStorage} backend must show; subclasses supply the database. */
-abstract class StorageContractTest {
+/**
+ * The behaviour of {@link SqlBanStorage}: the test kit's {@link StorageContract} (migration,
+ * schema, read-only clients, two servers on one database, the clock) plus HardcoreBan's own
+ * operations and its 1.1.x import. Subclasses supply the database.
+ */
+abstract class StorageContractTest extends StorageContract {
 
     static final UUID ALICE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     static final UUID BOB = UUID.fromString("00000000-0000-0000-0000-00000000000b");
     static final UUID CAROL = UUID.fromString("00000000-0000-0000-0000-00000000000c");
     static final UUID DAVE = UUID.fromString("00000000-0000-0000-0000-00000000000d");
-
-    @TempDir
-    Path dataFolder;
-
-    StorageSettings settings;
-    final List<String> infos = new ArrayList<>();
-    private final List<SqlBanStorage> opened = new ArrayList<>();
-
-    /** Settings for an empty database (unique table prefix for shared servers). */
-    abstract StorageSettings settings();
-
-    /** Drops what the test created. */
-    abstract void cleanUp() throws Exception;
-
-    @BeforeEach
-    void setUp() {
-        settings = settings();
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        for (SqlBanStorage storage : opened) {
-            storage.close();
-        }
-        cleanUp();
-    }
-
-    SqlBanStorage open(boolean readOnly) {
-        SqlBanStorage storage = new SqlBanStorage(settings, dataFolder, readOnly, infos::add);
-        opened.add(storage);
-        return storage;
-    }
-
-    SqlBanStorage writer() throws StorageException {
-        SqlBanStorage storage = open(false);
-        storage.init();
-        return storage;
-    }
-
-    void sql(String... statements) throws Exception {
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "test");
-             Connection connection = source.getConnection();
-             Statement statement = connection.createStatement()) {
-            for (String sql : statements) {
-                statement.execute(sql);
-            }
-        }
-    }
 
     long count(String table, String where) throws Exception {
         try (HikariDataSource source = DataSources.create(settings, dataFolder, "test");
@@ -107,13 +52,6 @@ abstract class StorageContractTest {
         }
     }
 
-    int schemaVersion() throws Exception {
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "test");
-             Connection connection = source.getConnection()) {
-            return Migrations.currentVersion(connection, settings.tablePrefix());
-        }
-    }
-
     static Ban deathBan(UUID uuid, String name, long at, long until) {
         return new Ban(uuid, name, at, until, BanSource.DEATH, BanMode.BAN, 1, "Died", "death",
                 new DeathInfo("LAVA", "world_nether", 1.5, 64, -3.25));
@@ -122,75 +60,18 @@ abstract class StorageContractTest {
     // ------------------------------------------------------------------ schema
 
     @Test
-    void createsTheCurrentSchemaOnAnEmptyDatabase() throws Exception {
-        writer();
-        assertEquals(Migrations.CURRENT_VERSION, schemaVersion());
-        assertEquals(0, count(settings.table("active_bans"), null));
-        writer(); // re-init on a current schema is a no-op
-        assertEquals(Migrations.CURRENT_VERSION, count(settings.table("schema_version"), null), "one row per step");
-    }
-
-    @Test
-    void readOnlyClientsWaitForAWriterToCreateTheSchema() throws Exception {
+    void aReadOnlyClientReadsWhatAWriterSaved() throws Exception {
         SqlBanStorage reader = open(true);
-        assertThrows(SchemaNotReadyException.class, reader::init);
         writer().insertBan(deathBan(ALICE, "Alice", 1_000, 9_000));
         reader.init();
         assertEquals(1, reader.loadActiveBans().size());
     }
 
     @Test
-    void refusesASchemaFromANewerVersion() throws Exception {
-        writer();
-        sql("INSERT INTO " + settings.table("schema_version") + " (version, applied_at) VALUES (99, 0)");
-        StorageException error = assertThrows(StorageException.class, () -> open(false).init());
-        assertTrue(error.getMessage().contains("newer"), error.getMessage());
+    void aReadOnlyClientRefusesASchemaFromANewerPlugin() throws Exception {
+        writer().close();
+        execute("INSERT INTO " + settings.table("schema_version") + " (version, applied_at) VALUES (99, 0)");
         assertThrows(SchemaNotReadyException.class, () -> open(true).init());
-    }
-
-    /**
-     * Two servers starting at once on an empty shared database both run the migration. The one
-     * that records a version second must take it as done, not fail on the duplicate key ("Cannot
-     * prepare the database: Duplicate entry '2' for key 'PRIMARY'").
-     */
-    @Test
-    void twoServersPreparingAnEmptyDatabaseAtOnceBothStart() throws Exception {
-        ExecutorService threads = Executors.newFixedThreadPool(2);
-        try {
-            for (int round = 0; round < 8; round++) {
-                dropAll();
-                SqlBanStorage one = open(false);
-                SqlBanStorage two = open(false);
-                CyclicBarrier start = new CyclicBarrier(2);
-                Future<?> a = threads.submit(() -> {
-                    start.await(5, TimeUnit.SECONDS);
-                    one.init();
-                    return null;
-                });
-                Future<?> b = threads.submit(() -> {
-                    start.await(5, TimeUnit.SECONDS);
-                    two.init();
-                    return null;
-                });
-                try {
-                    a.get(30, TimeUnit.SECONDS);
-                    b.get(30, TimeUnit.SECONDS);
-                } catch (ExecutionException e) {
-                    fail("round " + round + ": " + e.getCause(), e.getCause());
-                }
-                one.close();
-                two.close();
-                assertEquals(Migrations.CURRENT_VERSION, schemaVersion(), "round " + round);
-            }
-        } finally {
-            threads.shutdownNow();
-        }
-    }
-
-    @Test
-    void storageClockIsCloseToLocalTime() throws Exception {
-        long clock = writer().currentTimeMillis();
-        assertTrue(Math.abs(clock - System.currentTimeMillis()) < 60_000, "clock " + clock);
     }
 
     // ------------------------------------------------------------------ bans
@@ -412,7 +293,7 @@ abstract class StorageContractTest {
 
     /** The table exactly as 1.1.1 created it. */
     void createLegacyTable(long now) throws Exception {
-        sql("CREATE TABLE " + Migrations.LEGACY_TABLE + " (uuid VARCHAR(36) PRIMARY KEY, player_name VARCHAR(36), "
+        execute("CREATE TABLE " + Migrations.LEGACY_TABLE + " (uuid VARCHAR(36) PRIMARY KEY, player_name VARCHAR(36), "
                         + "expiry BIGINT, banned_by VARCHAR(36), banned_at BIGINT, reason VARCHAR(255))",
                 legacyRow(ALICE, "Alice", now + 3_600_000, "Console", now - 1_000, "Death in hardcore mode"),
                 legacyRow(BOB, "Bob", now - 60_000, "Console", now - 120_000, "Death in hardcore mode"),
@@ -466,7 +347,7 @@ abstract class StorageContractTest {
         createLegacyTable(now);
         writer().close();
         // Simulate a crash after the import but before the rename and the version stamp.
-        sql("DELETE FROM " + settings.table("schema_version"),
+        execute("DELETE FROM " + settings.table("schema_version"),
                 "ALTER TABLE " + Migrations.LEGACY_BACKUP_TABLE + " RENAME TO " + Migrations.LEGACY_TABLE);
         assertEquals(1, schemaVersion());
 
@@ -498,18 +379,10 @@ abstract class StorageContractTest {
         }
     }
 
-    /** Drops every table the tests may have created under the current prefix. */
-    void dropAll() throws Exception {
-        List<String> tables = new ArrayList<>(List.of(Migrations.LEGACY_TABLE, Migrations.LEGACY_BACKUP_TABLE));
-        for (String name : new String[] {"schema_version", "active_bans", "ban_history", "players", "deaths"}) {
-            tables.add(settings.table(name));
-        }
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "cleanup");
-             Connection c = source.getConnection();
-             Statement statement = c.createStatement()) {
-            for (String table : tables) {
-                statement.execute("DROP TABLE IF EXISTS " + table);
-            }
-        }
+    /** The 1.1.x tables carry no prefix, so the kit's clean-up of a shared database misses them. */
+    @AfterEach
+    void dropLegacyTables() throws Exception {
+        execute("DROP TABLE IF EXISTS " + Migrations.LEGACY_TABLE,
+                "DROP TABLE IF EXISTS " + Migrations.LEGACY_BACKUP_TABLE);
     }
 }

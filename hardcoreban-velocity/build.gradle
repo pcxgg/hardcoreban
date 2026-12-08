@@ -27,6 +27,8 @@ dependencies {
     implementation libs.snakeyaml
 
     testImplementation libs.velocity.api
+    // The test kit's config contract (the common module's testFixtures).
+    testImplementation testFixtures(project(':hardcoreban-common'))
     testImplementation platform(libs.junit.bom)
     testImplementation libs.junit.jupiter
     testRuntimeOnly libs.junit.platform.launcher
