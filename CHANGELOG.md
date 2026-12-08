@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `announcements` or `compatibility` on asks the service right away, and switching all three off
   stops the six-hourly check.
 
+### Fixed
+- Two servers starting at the same moment on one new database (two backends behind a proxy
+  sharing MySQL/MariaDB) both start: the second no longer stops with "Cannot prepare the
+  database: Duplicate entry '2' for key 'PRIMARY'".
+
 ### Migration
 - A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the
   original is kept as `config.v2-backup.yml` and every other line stays as it was.

@@ -9,11 +9,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Versioned schema migrations.
+ * Versioned schema migrations. The version is kept in {@code <prefix>schema_version}; each
+ * {@link Step} brings the schema from {@code version - 1} to {@code version} and records it.
  *
  * <ul>
  *   <li>version 0: empty database</li>
- *   <li>version 1: the unversioned 1.1.x schema, a single {@code hardcoreban_bans} table</li>
+ *   <li>version 1: the unversioned 1.1.x schema, a single {@code hardcoreban_bans} table (found,
+ *       never created: step 1 only records the version)</li>
  *   <li>version 2: {@code <prefix>schema_version}, {@code <prefix>active_bans},
  *       {@code <prefix>ban_history}, {@code <prefix>players} (lives, ban level, counters) and
  *       {@code <prefix>deaths} (every counted death); 1.1.x rows imported, old table kept as
@@ -25,17 +27,39 @@ import java.util.List;
  * period, combat logging, display preferences, killer rewards, return hooks), so enabling a
  * feature later never needs another migration.
  *
- * Every step is written to be re-runnable: MySQL commits DDL implicitly, so a step that dies
- * half-way must be able to start over.
+ * <p>Every step is written to be re-runnable: MySQL commits DDL implicitly, so a step that dies
+ * half-way must be able to start over. Re-runnable steps also let two servers that start together
+ * on one empty database both migrate it: the second to record a version takes it as done.
  */
 public final class Migrations {
 
-    /** Schema version this build reads and writes. */
-    public static final int CURRENT_VERSION = 2;
+    /** The body of a step: plain DDL, or code that moves data. */
+    @FunctionalInterface
+    public interface Body {
+        void apply(Connection connection, SqlDialect dialect, String prefix) throws SQLException;
+    }
+
+    /**
+     * One schema version.
+     *
+     * @param version     the version this step creates; steps are numbered 1, 2, 3, ...
+     * @param description what it changes
+     */
+    public record Step(int version, String description, Body body) {
+    }
 
     /** The 1.1.x table; never prefixed, 1.1.x had no prefix option. */
     public static final String LEGACY_TABLE = "hardcoreban_bans";
     public static final String LEGACY_BACKUP_TABLE = "hardcoreban_bans_v1_backup";
+
+    /** The schema this build reads and writes, oldest step first. Never edit a shipped step. */
+    public static final List<Step> STEPS = List.of(
+            new Step(1, "the 1.1.x table (found, never created)", (connection, dialect, prefix) -> {
+            }),
+            new Step(2, "the 2.0 tables, with the 1.1.x bans imported", Migrations::toVersion2));
+
+    /** Schema version this build reads and writes. */
+    public static final int CURRENT_VERSION = STEPS.size();
 
     private Migrations() {
     }
@@ -64,32 +88,119 @@ public final class Migrations {
         return tableExists(connection, LEGACY_TABLE) ? 1 : 0;
     }
 
-    /**
-     * Brings the schema to {@link #CURRENT_VERSION}.
-     *
-     * @param now storage-clock time, used to tell active from expired 1.1.x rows
-     * @throws SQLException on failure, or if the database was written by a newer version
-     */
+    /** {@link #migrate(Connection, SqlDialect, String, List, long)} with {@link #STEPS}. */
     public static Result migrate(Connection connection, SqlDialect dialect, String prefix, long now)
             throws SQLException {
+        return migrate(connection, dialect, prefix, STEPS, now);
+    }
+
+    /**
+     * Applies every step above the database's version, in order.
+     *
+     * @param now storage-clock time, recorded as the time each step was applied
+     * @throws SQLException on failure (steps already applied stay applied), or if the database
+     *                      was written by a newer version
+     */
+    public static Result migrate(Connection connection, SqlDialect dialect, String prefix, List<Step> steps,
+                                 long now) throws SQLException {
+        for (int i = 0; i < steps.size(); i++) {
+            if (steps.get(i).version() != i + 1) {
+                throw new IllegalStateException("schema step " + (i + 1) + " is numbered " + steps.get(i).version());
+            }
+        }
+        int target = steps.size();
+        String versionTable = prefix + "schema_version";
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE IF NOT EXISTS " + versionTable + " ("
+                    + "version INTEGER NOT NULL PRIMARY KEY, "
+                    + "applied_at BIGINT NOT NULL)" + tableOptions(dialect));
+        }
         int from = currentVersion(connection, prefix);
-        if (from > CURRENT_VERSION) {
+        if (from > target) {
             throw new SQLException("Database schema version " + from + " is newer than this version of "
-                    + "HardcoreBan understands (" + CURRENT_VERSION + "); update the plugin");
+                    + "HardcoreBan understands (" + target + "); update the plugin");
+        }
+        for (Step step : steps.subList(from, target)) {
+            try {
+                apply(connection, dialect, versionTable, prefix, step, now);
+            } catch (SQLException e) {
+                // Two servers starting on one empty database both run the step; the one that
+                // records it second fails on the duplicate version. The step is done either way.
+                if (currentVersion(connection, prefix) >= step.version()) {
+                    continue;
+                }
+                throw e;
+            }
         }
         int importedActive = 0;
         int importedHistory = 0;
-        if (from < 2) {
-            int[] imported = toVersion2(connection, dialect, prefix, now);
-            importedActive = imported[0];
-            importedHistory = imported[1];
+        if (from == 1 && target >= 2) {
+            importedActive = countLegacy(connection, prefix + "active_bans");
+            importedHistory = countLegacy(connection, prefix + "ban_history");
         }
-        return new Result(from, CURRENT_VERSION, importedActive, importedHistory);
+        return new Result(from, target, importedActive, importedHistory);
     }
 
-    private static int[] toVersion2(Connection connection, SqlDialect dialect, String prefix, long now)
+    private static void apply(Connection connection, SqlDialect dialect, String versionTable, String prefix,
+                              Step step, long now) throws SQLException {
+        if (dialect == SqlDialect.MYSQL) {
+            // DDL commits on its own in MySQL; the step is written to be re-runnable instead.
+            step.body().apply(connection, dialect, prefix);
+            record(connection, versionTable, step.version(), now);
+            return;
+        }
+        boolean autoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            step.body().apply(connection, dialect, prefix);
+            record(connection, versionTable, step.version(), now);
+            connection.commit();
+        } catch (SQLException | RuntimeException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(autoCommit);
+        }
+    }
+
+    private static void record(Connection connection, String versionTable, int version, long now)
             throws SQLException {
-        String version = prefix + "schema_version";
+        try (PreparedStatement insert = connection.prepareStatement(
+                "INSERT INTO " + versionTable + " (version, applied_at) VALUES (?, ?)")) {
+            insert.setInt(1, version);
+            insert.setLong(2, now);
+            insert.executeUpdate();
+        }
+    }
+
+    private static int countLegacy(Connection connection, String table) throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM " + table + " WHERE source = 'LEGACY'")) {
+            return rows.next() ? rows.getInt(1) : 0;
+        }
+    }
+
+    private static String tableOptions(SqlDialect dialect) {
+        return dialect == SqlDialect.MYSQL ? " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" : "";
+    }
+
+    /**
+     * The storage clock: the database server's for MySQL/MariaDB, this machine's for a SQLite
+     * file. 1.1.x rows are active or expired by it.
+     */
+    static long clock(Connection connection, SqlDialect dialect) throws SQLException {
+        if (dialect != SqlDialect.MYSQL) {
+            return System.currentTimeMillis();
+        }
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT ROUND(UNIX_TIMESTAMP(NOW(3)) * 1000)")) {
+            rows.next();
+            return rows.getLong(1);
+        }
+    }
+
+    private static void toVersion2(Connection connection, SqlDialect dialect, String prefix)
+            throws SQLException {
         String active = prefix + "active_bans";
         String history = prefix + "ban_history";
         String players = prefix + "players";
@@ -100,9 +211,8 @@ public final class Migrations {
             }
         }
 
-        int[] imported = {0, 0};
         if (tableExists(connection, LEGACY_TABLE)) {
-            imported = importLegacy(connection, active, history, players, now);
+            importLegacy(connection, active, history, players, clock(connection, dialect));
             try (Statement statement = connection.createStatement()) {
                 if (tableExists(connection, LEGACY_BACKUP_TABLE)) {
                     // A previous run got this far and 1.1.x was started again afterwards.
@@ -111,75 +221,74 @@ public final class Migrations {
                 statement.execute("ALTER TABLE " + LEGACY_TABLE + " RENAME TO " + LEGACY_BACKUP_TABLE);
             }
         }
-
-        try (PreparedStatement insert = connection.prepareStatement(
-                "INSERT INTO " + version + " (version, applied_at) VALUES (?, ?)")) {
-            insert.setInt(1, 2);
-            insert.setLong(2, now);
-            insert.executeUpdate();
-        }
-        return imported;
     }
 
     /**
      * Copies 1.1.x rows: every row becomes a history entry (source LEGACY); rows that have not
-     * expired also become active bans. Runs in one transaction and skips rows already copied.
+     * expired also become active bans. Runs in one transaction (the step's own on SQLite) and
+     * skips rows already copied.
      */
-    private static int[] importLegacy(Connection connection, String active, String history,
-                                      String players, long now)
+    private static void importLegacy(Connection connection, String active, String history,
+                                     String players, long now)
             throws SQLException {
         boolean autoCommit = connection.getAutoCommit();
+        if (!autoCommit) {
+            copyLegacy(connection, active, history, players, now);
+            return;
+        }
         connection.setAutoCommit(false);
         try {
-            int historyRows;
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO " + history
-                            + " (uuid, player_name, source, mode, reason, banned_by, banned_at, duration_ms,"
-                            + " expires_at, lifted_at, lift_type)"
-                            + " SELECT l.uuid, COALESCE(l.player_name, l.uuid), 'LEGACY', 'BAN', l.reason, l.banned_by,"
-                            + " COALESCE(l.banned_at, 0),"
-                            + " CASE WHEN l.expiry IS NULL THEN NULL ELSE l.expiry - COALESCE(l.banned_at, 0) END,"
-                            + " l.expiry,"
-                            + " CASE WHEN l.expiry IS NOT NULL AND l.expiry <= ? THEN l.expiry ELSE NULL END,"
-                            + " CASE WHEN l.expiry IS NOT NULL AND l.expiry <= ? THEN 'EXPIRED' ELSE NULL END"
-                            + " FROM " + LEGACY_TABLE + " l"
-                            + " WHERE NOT EXISTS (SELECT 1 FROM " + history + " h WHERE h.uuid = l.uuid"
-                            + " AND h.banned_at = COALESCE(l.banned_at, 0) AND h.source = 'LEGACY')")) {
-                statement.setLong(1, now);
-                statement.setLong(2, now);
-                historyRows = statement.executeUpdate();
-            }
-            int activeRows;
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO " + active
-                            + " (uuid, player_name, source, mode, reason, banned_by, created_at, expires_at)"
-                            + " SELECT l.uuid, COALESCE(l.player_name, l.uuid), 'LEGACY', 'BAN', l.reason, l.banned_by,"
-                            + " COALESCE(l.banned_at, 0), l.expiry"
-                            + " FROM " + LEGACY_TABLE + " l"
-                            + " WHERE (l.expiry IS NULL OR l.expiry > ?)"
-                            + " AND NOT EXISTS (SELECT 1 FROM " + active + " a WHERE a.uuid = l.uuid)")) {
-                statement.setLong(1, now);
-                activeRows = statement.executeUpdate();
-            }
-            // Seed the per-player counters so top lists know about pre-2.0 bans. 1.1.x put every
-            // banned player into spectator and reset any spectator in the hardcore world on join;
-            // 2.0 only resets players it put there itself, so mark these as such or they would
-            // stay in spectator after the upgrade. (The flag only resets a player who is still
-            // in spectator mode when they return.)
-            try (Statement statement = connection.createStatement()) {
-                statement.executeUpdate("INSERT INTO " + players
-                        + " (uuid, player_name, bans, plugin_spectator, updated_at)"
-                        + " SELECT l.uuid, COALESCE(l.player_name, l.uuid), 1, 1, COALESCE(l.banned_at, 0)"
-                        + " FROM " + LEGACY_TABLE + " l"
-                        + " WHERE NOT EXISTS (SELECT 1 FROM " + players + " p WHERE p.uuid = l.uuid)");
-            }
+            copyLegacy(connection, active, history, players, now);
             connection.commit();
-            return new int[] {activeRows, historyRows};
         } catch (SQLException e) {
             connection.rollback();
             throw e;
         } finally {
-            connection.setAutoCommit(autoCommit);
+            connection.setAutoCommit(true);
+        }
+    }
+
+    private static void copyLegacy(Connection connection, String active, String history, String players, long now)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO " + history
+                        + " (uuid, player_name, source, mode, reason, banned_by, banned_at, duration_ms,"
+                        + " expires_at, lifted_at, lift_type)"
+                        + " SELECT l.uuid, COALESCE(l.player_name, l.uuid), 'LEGACY', 'BAN', l.reason, l.banned_by,"
+                        + " COALESCE(l.banned_at, 0),"
+                        + " CASE WHEN l.expiry IS NULL THEN NULL ELSE l.expiry - COALESCE(l.banned_at, 0) END,"
+                        + " l.expiry,"
+                        + " CASE WHEN l.expiry IS NOT NULL AND l.expiry <= ? THEN l.expiry ELSE NULL END,"
+                        + " CASE WHEN l.expiry IS NOT NULL AND l.expiry <= ? THEN 'EXPIRED' ELSE NULL END"
+                        + " FROM " + LEGACY_TABLE + " l"
+                        + " WHERE NOT EXISTS (SELECT 1 FROM " + history + " h WHERE h.uuid = l.uuid"
+                        + " AND h.banned_at = COALESCE(l.banned_at, 0) AND h.source = 'LEGACY')")) {
+            statement.setLong(1, now);
+            statement.setLong(2, now);
+            statement.executeUpdate();
+        }
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO " + active
+                        + " (uuid, player_name, source, mode, reason, banned_by, created_at, expires_at)"
+                        + " SELECT l.uuid, COALESCE(l.player_name, l.uuid), 'LEGACY', 'BAN', l.reason, l.banned_by,"
+                        + " COALESCE(l.banned_at, 0), l.expiry"
+                        + " FROM " + LEGACY_TABLE + " l"
+                        + " WHERE (l.expiry IS NULL OR l.expiry > ?)"
+                        + " AND NOT EXISTS (SELECT 1 FROM " + active + " a WHERE a.uuid = l.uuid)")) {
+            statement.setLong(1, now);
+            statement.executeUpdate();
+        }
+        // Seed the per-player counters so top lists know about pre-2.0 bans. 1.1.x put every
+        // banned player into spectator and reset any spectator in the hardcore world on join;
+        // 2.0 only resets players it put there itself, so mark these as such or they would
+        // stay in spectator after the upgrade. (The flag only resets a player who is still
+        // in spectator mode when they return.)
+        try (Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO " + players
+                    + " (uuid, player_name, bans, plugin_spectator, updated_at)"
+                    + " SELECT l.uuid, COALESCE(l.player_name, l.uuid), 1, 1, COALESCE(l.banned_at, 0)"
+                    + " FROM " + LEGACY_TABLE + " l"
+                    + " WHERE NOT EXISTS (SELECT 1 FROM " + players + " p WHERE p.uuid = l.uuid)");
         }
     }
 

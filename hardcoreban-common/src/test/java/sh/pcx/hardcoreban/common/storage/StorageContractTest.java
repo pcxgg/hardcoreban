@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.nio.file.Path;
@@ -16,6 +17,12 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -120,7 +127,7 @@ abstract class StorageContractTest {
         assertEquals(Migrations.CURRENT_VERSION, schemaVersion());
         assertEquals(0, count(settings.table("active_bans"), null));
         writer(); // re-init on a current schema is a no-op
-        assertEquals(1, count(settings.table("schema_version"), null));
+        assertEquals(Migrations.CURRENT_VERSION, count(settings.table("schema_version"), null), "one row per step");
     }
 
     @Test
@@ -139,6 +146,45 @@ abstract class StorageContractTest {
         StorageException error = assertThrows(StorageException.class, () -> open(false).init());
         assertTrue(error.getMessage().contains("newer"), error.getMessage());
         assertThrows(SchemaNotReadyException.class, () -> open(true).init());
+    }
+
+    /**
+     * Two servers starting at once on an empty shared database both run the migration. The one
+     * that records a version second must take it as done, not fail on the duplicate key ("Cannot
+     * prepare the database: Duplicate entry '2' for key 'PRIMARY'").
+     */
+    @Test
+    void twoServersPreparingAnEmptyDatabaseAtOnceBothStart() throws Exception {
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 8; round++) {
+                dropAll();
+                SqlBanStorage one = open(false);
+                SqlBanStorage two = open(false);
+                CyclicBarrier start = new CyclicBarrier(2);
+                Future<?> a = threads.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    one.init();
+                    return null;
+                });
+                Future<?> b = threads.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    two.init();
+                    return null;
+                });
+                try {
+                    a.get(30, TimeUnit.SECONDS);
+                    b.get(30, TimeUnit.SECONDS);
+                } catch (ExecutionException e) {
+                    fail("round " + round + ": " + e.getCause(), e.getCause());
+                }
+                one.close();
+                two.close();
+                assertEquals(Migrations.CURRENT_VERSION, schemaVersion(), "round " + round);
+            }
+        } finally {
+            threads.shutdownNow();
+        }
     }
 
     @Test
