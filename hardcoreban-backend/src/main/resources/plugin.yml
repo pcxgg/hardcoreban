@@ -25,6 +25,7 @@ permissions:
       hardcoreban.history: true
       hardcoreban.lives: true
       hardcoreban.revive: true
+      hardcoreban.revive.item: true
       hardcoreban.reviveitem: true
       hardcoreban.display: true
       hardcoreban.stats: true

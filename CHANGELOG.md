@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot be saved; the log says where it went.
 - An entry under `ranks` that is not a section (`vip: 5`) is reported and ignored at start-up and
   on reload, instead of silently becoming a rank without settings.
+- `hardcoreban.admin` includes `hardcoreban.revive.item`, as the README says ("all commands
+  below"): a server that takes the item revive away from players no longer takes it from admins.
 
 ### Migration
 - A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the
