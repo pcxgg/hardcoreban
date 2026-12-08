@@ -584,3 +584,36 @@ tasks.matching { it.name == 'plugwrightTestHardcore' }.configureEach {
         testFiles.set('hardcore-')
     }
 }
+
+// ------------------------------------------------------------------ on-demand suites
+//
+// The specs in src/test/e2e/tests/on-demand run only when a file filter names them, so the
+// plugwrightTest tasks stay quick. These tasks name them, on the local (Paper), folia and spigot
+// environments above, one after another (Spigot as for plugwrightTestSpigot: -PspigotJar or
+// BuildTools). Narrow one with -Pplugwright.env=local; reports in build/reports/plugwright/
+// (matrix-<name>.md, and the kit's own under kit/).
+//   e2eFuzz   tests/on-demand/fuzz.spec.ts: the GUI fuzzer on every menu the crawler reaches
+//             from /hcb gui (-Pplugwright.fuzzBudget=<seconds> per run, -Pplugwright.fuzzSeed=<n>)
+//   e2eLoad   tests/on-demand/load.spec.ts: 25 bots on a scripted loop for 2 minutes
+//             (-Pplugwright.loadBots=<n>, -Pplugwright.loadDuration=<seconds>)
+//   e2eSoak   tests/on-demand/soak.spec.ts: the same for 30 minutes (-Pplugwright.soakDuration=
+//             <seconds>); a run of 30 minutes or more judges the heap trend after GC (growing
+//             fails it, flat passes), a shorter run reports it INCONCLUSIVE
+plugwright.matrices { m ->
+    ['fuzz', 'load', 'soak'].each { name ->
+        m.register(name) { matrix ->
+            matrix.environments.addAll('local', 'folia', 'spigot')
+            matrix.testFiles.set(name)
+        }
+    }
+}
+[e2eFuzz: ['plugwrightMatrixFuzz', 'The GUI fuzzer on every menu, on Paper, Folia and Spigot'],
+ e2eLoad: ['plugwrightMatrixLoad', 'The load run (25 bots, 2 minutes) on Paper, Folia and Spigot'],
+ e2eSoak: ['plugwrightMatrixSoak', 'The soak run (30 minutes, heap trend) on Paper, Folia and Spigot']].each { name, info ->
+    tasks.register(name) {
+        group = 'verification'
+        description = info[1]
+        dependsOn info[0]
+    }
+}
+
