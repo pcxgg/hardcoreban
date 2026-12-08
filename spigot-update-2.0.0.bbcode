@@ -1,0 +1,47 @@
+[B]HardcoreBan 2.0.0[/B] - a rewrite: Spigot, Paper and Folia in one jar, no database needed, and a lot more ways to make death matter
+
+[B]Read this before updating from 1.1.x[/B]
+[LIST]
+[*][B]Remove the old jar.[/B] The plugin is now called [FONT=Courier New]HardcoreBan[/FONT], not [FONT=Courier New]HardcoreBan-Paper[/FONT]. Delete [FONT=Courier New]HardcoreBan-Paper.jar[/FONT] or both will load.
+[*][B]Your config and bans come with you.[/B] On first start the old [FONT=Courier New]config.yml[/FONT] is copied to [FONT=Courier New]plugins/HardcoreBan/[/FONT] and rewritten in the new layout (the original is kept as [FONT=Courier New]config.1.1.x-backup.yml[/FONT]), and the old ban table is imported. Active bans stay active. The console lists everything it moved.
+[*][B]Your database stays as it is.[/B] An upgraded install keeps using MySQL with your old settings. New installs use SQLite and need no database at all.
+[*][B]Velocity:[/B] replace the old proxy jar with [FONT=Courier New]HardcoreBan-Velocity-2.0.0.jar[/FONT] from [URL='https://github.com/pcxgg/hardcoreban/releases/tag/v2.0.0']GitHub Releases[/URL]. [FONT=Courier New]hardcore-server[/FONT] is now the list [FONT=Courier New]hardcore-servers[/FONT]; the config is upgraded for you.
+[/LIST]
+
+[B]Behaviour that changes[/B]
+[LIST]
+[*]Deaths in the Nether and End of a hardcore world are banned too. Set [FONT=Courier New]worlds.include-dimensions: false[/FONT] for the old behaviour.
+[*][FONT=Courier New]hardcoreban.bypass[/FONT] is no longer given to operators. Grant it explicitly.
+[*]Banned players are refused at login instead of being kicked after they join.
+[*]Removed commands: [FONT=Courier New]clearall[/FONT], [FONT=Courier New]debug[/FONT], [FONT=Courier New]sql[/FONT], [FONT=Courier New]directban[/FONT]. Use [FONT=Courier New]/hcb ban <player> <duration>[/FONT] and [FONT=Courier New]/hcb unban <player>[/FONT] ([FONT=Courier New]reset[/FONT] still works as an alias).
+[/LIST]
+
+[B]Added[/B]
+[LIST]
+[*][B]Spigot and Folia support[/B] - one jar for Spigot, Paper and Folia, 1.21.1 to 26.3.
+[*][B]SQLite by default[/B] - a single server needs no database. MySQL and MariaDB remain for sharing bans across servers and the proxy.
+[*][B]Lives[/B] - several lives before a ban, with regeneration and an optional life for a kill.
+[*][B]Escalating bans and ranks[/B] - each death bans longer, with decay; ban lengths and lives per rank.
+[*][B]Spectator mode[/B] - stay online and watch until the timer ends, instead of being kicked.
+[*][B]Revives[/B] - [FONT=Courier New]/hcb revive[/FONT] for staff and a craftable revive item for players.
+[*][B]Combat logging, grace period and death filters[/B] - decide which deaths count.
+[*][B]Lives counter and countdown bars[/B] - action bar and boss bar, which players can switch off.
+[*][B]Ban menu, history, statistics and top lists[/B] - [FONT=Courier New]/hcb gui[/FONT], [FONT=Courier New]/hcb history[/FONT], [FONT=Courier New]/hcb stats[/FONT], [FONT=Courier New]/hcb top[/FONT].
+[*][B]Integrations[/B] - PlaceholderAPI, Discord webhooks, console command hooks, Floodgate names.
+[*][B]Languages[/B] - German, Spanish, French, Italian and Polish message files beside English.
+[/LIST]
+Everything past the plain timed death ban is switched on in [FONT=Courier New]config.yml[/FONT], feature by feature.
+
+[B]Fixed[/B]
+[LIST]
+[*][B]Bans longer than about 24 days did nothing.[/B] Durations are now written as [FONT=Courier New]30m[/FONT], [FONT=Courier New]12h[/FONT], [FONT=Courier New]7d[/FONT], [FONT=Courier New]2w[/FONT] or [FONT=Courier New]permanent[/FONT], with no upper limit.
+[*][B]A database problem let banned players in, and could lose a ban.[/B] Bans are kept in memory and on disk and retried until they are saved.
+[*][B]The server could freeze on a slow database.[/B] Nothing touches the database on a server thread any more.
+[*]Staff in spectator mode were forced into survival when they joined.
+[*]Players who were online when their ban ran out were never restored.
+[*]A typo in [FONT=Courier New]config.yml[/FONT] could switch the plugin off. A bad value now falls back to its default with a console message, and a file that cannot be read keeps the last settings that worked.
+[*]Velocity checked the wrong server when another plugin redirected a player.
+[/LIST]
+
+Full guide: [URL='https://docs.pcx.sh/hardcoreban/']docs.pcx.sh/hardcoreban[/URL]
+Full changelog: [URL='https://github.com/pcxgg/hardcoreban/blob/main/CHANGELOG.md']CHANGELOG.md[/URL]
