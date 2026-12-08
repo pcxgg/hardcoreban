@@ -22,6 +22,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  *   /hcbe2e invresult &lt;token&gt;   that line once the player's thread has taken it (Folia)
  *   /hcbe2e config &lt;path&gt; &lt;value&gt;   sets a value in HardcoreBan's config.yml (true, false, a
  *                                   number or text); run /hcb reload afterwards
+ *   /hcbe2e prop &lt;name&gt;     prints "e2e-prop &lt;name&gt;=&lt;value&gt;", a system property of the server JVM
  * </pre>
  */
 public final class E2EHelperPlugin extends JavaPlugin {
@@ -115,6 +116,10 @@ public final class E2EHelperPlugin extends JavaPlugin {
         if (args.length == 2 && args[0].equals("invresult")) {
             String line = snapshots.remove(args[1]);
             sender.sendMessage(line == null ? "e2e-inv-pending " + args[1] : line);
+            return true;
+        }
+        if (args.length == 2 && args[0].equals("prop")) {
+            sender.sendMessage("e2e-prop " + args[1] + "=" + System.getProperty(args[1], ""));
             return true;
         }
         if (args.length == 3 && args[0].equals("config")) {
