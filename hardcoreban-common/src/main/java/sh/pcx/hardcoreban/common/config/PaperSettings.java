@@ -3,6 +3,7 @@ package sh.pcx.hardcoreban.common.config;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import sh.pcx.hardcoreban.common.time.BanDuration;
 import sh.pcx.hardcoreban.common.world.WorldMatcher;
 
@@ -49,6 +50,11 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
 
     /** Languages with a bundled messages file; English is the fallback for all of them. */
     public static final List<String> LANGUAGES = List.of("en", "de", "es", "fr", "it", "pl");
+
+    /**
+     * What a language code looks like, here and on the PCX service: {@code de}, {@code pt_br}.
+     */
+    public static final Pattern LANGUAGE_CODE = Pattern.compile("[a-z]{2,3}([_-][a-z0-9]{2,8})?");
 
     private static final Set<String> GAME_MODES = Set.of("SURVIVAL", "ADVENTURE", "CREATIVE");
 
