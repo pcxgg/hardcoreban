@@ -88,4 +88,74 @@ class ConfigUpgradeTest {
         assertEquals(List.of(), result.unplaced());
         assertTrue(Files.notExists(dir.resolve("config.yml.tmp")));
     }
+
+    private static final String WITH_SERVICE = """
+            # Header
+            config-version: 3
+
+            # Log more.
+            debug: false
+
+            # The PCX service.
+            # More: https://docs.pcx.sh/hardcoreban/
+            service:
+              # Off: never asked.
+              enabled: true
+              updates: true
+
+            storage:
+              type: "sqlite"
+            """;
+
+    @Test
+    void aSectionIsAddedWithItsCommentBeforeTheKeyThatFollowsIt() {
+        String old = """
+                # Header
+                config-version: 2
+                debug: true # mine
+
+                # My storage notes
+                storage:
+                  type: "mysql"
+                """;
+
+        String upgraded = ConfigUpgrade.setVersion(ConfigUpgrade.addSection(old, WITH_SERVICE, "service"), 3);
+
+        assertEquals("""
+                # Header
+                config-version: 3
+                debug: true # mine
+
+                # The PCX service.
+                # More: https://docs.pcx.sh/hardcoreban/
+                service:
+                  # Off: never asked.
+                  enabled: true
+                  updates: true
+
+                # My storage notes
+                storage:
+                  type: "mysql"
+                """, upgraded);
+    }
+
+    @Test
+    void aSectionGoesAtTheEndWhenTheFollowingKeyIsMissingAndIsNeverAddedTwice() {
+        String old = "config-version: 2\ndebug: false\n\n\n";
+        String upgraded = ConfigUpgrade.addSection(old, WITH_SERVICE, "service");
+        assertEquals("config-version: 2\ndebug: false\n\n# The PCX service.\n"
+                + "# More: https://docs.pcx.sh/hardcoreban/\nservice:\n  # Off: never asked.\n  enabled: true\n"
+                + "  updates: true\n", upgraded);
+
+        assertEquals(upgraded, ConfigUpgrade.addSection(upgraded, WITH_SERVICE, "service"));
+        String own = "service:\n  enabled: false\nstorage:\n  type: sqlite\n";
+        assertEquals(own, ConfigUpgrade.addSection(own, WITH_SERVICE, "service"), "the admin's own section stays");
+        assertEquals(old, ConfigUpgrade.addSection(old, WITH_SERVICE, "nothing-like-this"));
+    }
+
+    @Test
+    void theVersionIsSetOrAdded() {
+        assertEquals("a: 1\nconfig-version: 3\n", ConfigUpgrade.setVersion("a: 1\nconfig-version: 2\n", 3));
+        assertEquals("config-version: 3\na: 1\n", ConfigUpgrade.setVersion("a: 1\n", 3));
+    }
 }

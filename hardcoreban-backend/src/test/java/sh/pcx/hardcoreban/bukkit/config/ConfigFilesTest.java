@@ -102,7 +102,7 @@ class ConfigFilesTest {
         Path backup = folder().resolve("config.1.1.x-backup.yml");
         assertEquals(LEGACY_CONFIG, Files.readString(backup));
         String upgraded = Files.readString(folder().resolve("config.yml"));
-        assertTrue(upgraded.contains("config-version: 2"));
+        assertTrue(upgraded.contains("config-version: " + PaperSettings.CONFIG_VERSION));
         assertTrue(upgraded.contains("# How long a death in a hardcore world bans the player."),
                 "the 2.0 comments are kept");
 
@@ -126,6 +126,43 @@ class ConfigFilesTest {
         assertEquals("<red>Dead for <time>!", loaded.messages().get("death-ban"));
         assertEquals("<red>Still banned: <time>", loaded.messages().get("join-banned"));
         assertTrue(Files.readString(folder().resolve("messages.yml")).contains("\"<red>Dead for <time>!\""));
+    }
+
+    /** A config.yml as 2.0.0 wrote it, with an admin's edits, gains the service section. */
+    @Test
+    void aConfigFrom200GainsTheServiceSectionAndKeepsEverythingElse() throws IOException {
+        String released = bundled("upgrade/config-2.0.0.yml");
+        String edited = released.replace("ban-duration: \"24h\"", "ban-duration: \"3d\" # three days")
+                .replace("ranks: {}", "ranks:\n  vip:\n    ban-duration: \"1h\"")
+                .replace("debug: false", "debug: true");
+        Files.createDirectories(folder());
+        Files.writeString(folder().resolve("config.yml"), edited);
+
+        ConfigFiles.Loaded loaded = ConfigFiles.load(folder(), ConfigFilesTest::bundled);
+
+        assertEquals(edited, Files.readString(folder().resolve("config.v2-backup.yml")));
+        String upgraded = Files.readString(folder().resolve("config.yml"));
+        String expected = edited.replace("config-version: 2", "config-version: " + PaperSettings.CONFIG_VERSION)
+                .replace("debug: true\n\n", "debug: true\n\n" + serviceSection() + "\n");
+        assertEquals(expected, upgraded, "only the version and the new section change");
+        assertTrue(loaded.notices().stream().anyMatch(n -> n.contains("config.v2-backup.yml")), loaded.notices().toString());
+        assertEquals(List.of(), loaded.problems());
+        assertTrue(loaded.settings().service().checks());
+        assertTrue(loaded.settings().debug());
+        assertEquals(BanDuration.of(Duration.ofDays(3)), loaded.settings().banDuration());
+        assertEquals("vip", loaded.settings().ranks().get(0).name());
+
+        ConfigFiles.Loaded second = ConfigFiles.load(folder(), ConfigFilesTest::bundled);
+        assertEquals(List.of(), second.notices(), "upgraded once");
+        assertFalse(Files.exists(folder().resolve("config.v2-backup-1.yml")));
+    }
+
+    /** The bundled service section with its comment, as the upgrade copies it. */
+    private static String serviceSection() throws IOException {
+        String config = bundled("config.yml");
+        int start = config.indexOf("# The PCX service (api.pcx.sh)");
+        int end = config.indexOf("\n\n", config.indexOf("\nservice:"));
+        return config.substring(start, end + 1);
     }
 
     @Test

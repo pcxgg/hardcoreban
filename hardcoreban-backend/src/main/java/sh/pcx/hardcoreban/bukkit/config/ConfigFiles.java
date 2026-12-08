@@ -20,7 +20,8 @@ import sh.pcx.hardcoreban.common.config.PaperSettings;
 
 /**
  * Reads {@code config.yml} and {@code messages.yml} from the data folder: writes the bundled
- * files on first start, upgrades a 1.1.x config in place (with a backup) and validates the
+ * files on first start, upgrades a 1.1.x config in place (with a backup), adds the sections
+ * a 2.0 config lacks (config-version 2 to 3: {@code service}, with a backup) and validates the
  * result once. Bad values never stop the plugin; they are replaced by defaults and reported.
  *
  * <p>A config.yml that cannot be parsed at all must not switch enforcement off. Every config
@@ -105,6 +106,21 @@ public final class ConfigFiles {
                     notices.add("Moved the 1.1.x messages into messages.yml");
                 }
             }
+            yaml = parse(config);
+            source = new BukkitConfigSource(yaml);
+        }
+
+        if (source.get("config-version") instanceof Number number && number.intValue() == 2) {
+            String upgraded = ConfigUpgrade.setVersion(ConfigUpgrade.addSection(
+                    Files.readString(config, StandardCharsets.UTF_8), configTemplate, "service"),
+                    PaperSettings.CONFIG_VERSION);
+            Path backup = ConfigUpgrade.backup(config, "v2");
+            Path temp = config.resolveSibling(CONFIG + ".tmp");
+            Files.writeString(temp, upgraded, StandardCharsets.UTF_8);
+            Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
+            notices.add("Updated config.yml to config-version " + PaperSettings.CONFIG_VERSION + ": added the "
+                    + "service section (update notices, announcements and compatibility warnings from the PCX "
+                    + "service); the old file was saved as " + backup.getFileName());
             yaml = parse(config);
             source = new BukkitConfigSource(yaml);
         }

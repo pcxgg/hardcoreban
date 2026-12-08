@@ -48,6 +48,45 @@ class SettingsTest {
     }
 
     @Test
+    void thePcxServiceIsOnByDefault() {
+        ConfigReader reader = new ConfigReader(source());
+        ServiceSettings service = PaperSettings.read(reader).service();
+        assertEquals(ServiceSettings.DEFAULTS, service);
+        assertTrue(service.checks());
+        assertEquals(List.of(), reader.problems());
+    }
+
+    @Test
+    void thePcxServiceCanBeSwitchedOffAtOnce() {
+        ServiceSettings service = PaperSettings.read(new ConfigReader(source("service.enabled", false))).service();
+        assertFalse(service.checks());
+        assertFalse(service.updates());
+        assertFalse(service.changelog());
+        assertFalse(service.languages());
+        assertFalse(service.reports());
+    }
+
+    @Test
+    void eachPartOfThePcxServiceHasItsOwnSwitchUnderTheMasterSwitch() {
+        ServiceSettings service = PaperSettings.read(new ConfigReader(source("service.updates", false,
+                "service.reports", "off"))).service();
+        assertFalse(service.updates());
+        assertFalse(service.reports());
+        assertTrue(service.announcements());
+        assertTrue(service.languages());
+        assertTrue(service.checks(), "announcements and compatibility still need the check");
+
+        ServiceSettings none = PaperSettings.read(new ConfigReader(source("service.updates", false,
+                "service.announcements", false, "service.compatibility", false))).service();
+        assertFalse(none.checks(), "nothing to fetch, so no request at start-up");
+        assertTrue(none.changelog(), "the changelog command still asks when an admin runs it");
+
+        ConfigReader reader = new ConfigReader(source("service.updates", "sometimes"));
+        assertTrue(PaperSettings.read(reader).service().updates());
+        assertEquals(List.of("service.updates: 'sometimes' is not true or false, using true"), reader.problems());
+    }
+
+    @Test
     void theAdminGuiAndStatsCanBeSwitchedOff() {
         ConfigReader reader = new ConfigReader(source("admin-gui.enabled", false, "stats.enabled", "off"));
         PaperSettings settings = PaperSettings.read(reader);

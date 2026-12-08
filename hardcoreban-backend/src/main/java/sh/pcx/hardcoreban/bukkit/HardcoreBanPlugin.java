@@ -23,12 +23,16 @@ import sh.pcx.hardcoreban.bukkit.placeholder.Placeholders;
 import sh.pcx.hardcoreban.bukkit.listener.CombatListener;
 import sh.pcx.hardcoreban.bukkit.listener.PlayerListener;
 import sh.pcx.hardcoreban.bukkit.listener.ReviveItemListener;
+import sh.pcx.hardcoreban.bukkit.listener.ServiceNoticeListener;
 import sh.pcx.hardcoreban.bukkit.platform.Platform;
 import sh.pcx.hardcoreban.bukkit.platform.Scheduler;
 import sh.pcx.hardcoreban.bukkit.platform.Text;
+import sh.pcx.hardcoreban.bukkit.service.ServiceNotices;
 import sh.pcx.hardcoreban.common.config.PaperSettings;
 import sh.pcx.hardcoreban.common.config.RankSettings;
 import sh.pcx.hardcoreban.common.config.StorageSettings;
+import sh.pcx.hardcoreban.common.pcxapi.ServiceClient;
+import sh.pcx.hardcoreban.common.pcxapi.Versions;
 import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.service.PendingJournal;
 import sh.pcx.hardcoreban.common.service.PluginLog;
@@ -45,11 +49,21 @@ import sh.pcx.hardcoreban.common.webhook.DiscordWebhook;
  * <p>No library is downloaded at runtime: HikariCP is shaded and relocated into the jar, and
  * the JDBC drivers (sqlite-jdbc, mysql-connector-j) come with every Spigot and Paper server,
  * so the plugin starts offline.
+ *
+ * <p>The PCX service (api.pcx.sh) is only ever asked asynchronously and only tells admins
+ * things; an unreachable, slow or blocked service changes nothing.
  */
 public class HardcoreBanPlugin extends JavaPlugin {
 
     /** Milliseconds the storage thread gets to finish its current task on shutdown. */
     private static final long STOP_TIMEOUT_MS = 5000;
+    /**
+     * System property that points the PCX service client at another base URL: the unit tests use
+     * a local stand-in, and the e2e servers a port where nothing listens.
+     */
+    public static final String SERVICE_URL_PROPERTY = "hardcoreban.service.url";
+    /** How often the PCX service is asked again after start-up: every six hours, in ticks. */
+    private static final long SERVICE_CHECK_TICKS = 6 * 60 * 60 * 20L;
 
     /**
      * @param problems       config values that were rejected
@@ -74,11 +88,16 @@ public class HardcoreBanPlugin extends JavaPlugin {
     private AdminGui adminGui;
     private Placeholders placeholders;
     private Runnable unregisterExpansion;
+    private ServiceClient serviceClient;
+    private ServiceNotices serviceNotices;
+    /** Set when onDisable starts: work that finishes after this must not schedule anything. */
+    private volatile boolean stopping;
     /** False while running on stand-in defaults because config.yml could not be read. */
     private boolean storageKnown = true;
 
     @Override
     public void onEnable() {
+        stopping = false;
         log = new BukkitLog(getLogger(), () -> settings != null && settings.debug());
         try {
             platform = Platform.create(this);
@@ -144,6 +163,13 @@ public class HardcoreBanPlugin extends JavaPlugin {
         pluginCommand.setExecutor(command);
         pluginCommand.setTabCompleter(command);
         platform.enableAsyncCompletion(this, command, HardcoreBanCommand.LABELS);
+        getServer().getPluginManager().registerEvents(new ServiceNoticeListener(this), this);
+        serviceClient = new ServiceClient(log, System.getProperty(SERVICE_URL_PROPERTY, ServiceClient.BASE_URL),
+                getDescription().getVersion());
+        serviceNotices = new ServiceNotices(log, () -> settings.service(), getDescription().getVersion(),
+                minecraftVersion(), dataFolder());
+        askService();
+        platform.scheduler().runGlobalTimer(this::askService, SERVICE_CHECK_TICKS, SERVICE_CHECK_TICKS);
         startMetrics();
 
         getLogger().info("HardcoreBan " + getDescription().getVersion() + " enabled on "
@@ -175,6 +201,25 @@ public class HardcoreBanPlugin extends JavaPlugin {
         }
     }
 
+    /**
+     * Asks the PCX service what is new for HardcoreBan, unless {@code service:} switches every
+     * part that needs it off. Off the main thread; the answer is logged by {@link ServiceNotices}
+     * and a failure is one debug line. Main thread (the global region on Folia).
+     */
+    private void askService() {
+        if (stopping || !settings.service().checks()) {
+            return;
+        }
+        ServiceClient client = serviceClient;
+        ServiceNotices notices = serviceNotices;
+        platform.scheduler().runAsync(() -> client.fetch().thenAccept(answer -> answer.ifPresent(notices::handle)));
+    }
+
+    /** The server's Minecraft version, {@code 26.3}: what the compatibility table is keyed by. */
+    public String minecraftVersion() {
+        return Versions.minecraftOf(getServer().getBukkitVersion());
+    }
+
     /** The plugin's id on bstats.org (https://bstats.org/plugin/bukkit/HardcoreBan/35905). */
     private static final int BSTATS_ID = 35905;
 
@@ -196,6 +241,7 @@ public class HardcoreBanPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        stopping = true;
         if (unregisterExpansion != null) {
             try {
                 unregisterExpansion.run();
@@ -232,6 +278,9 @@ public class HardcoreBanPlugin extends JavaPlugin {
             // Gives messages already queued (a ban just before a restart) a moment to go out.
             webhook.close(2000);
             webhook = null;
+        }
+        if (serviceClient != null) {
+            serviceClient.close();
         }
         if (platform != null) {
             platform.close();
@@ -340,6 +389,21 @@ public class HardcoreBanPlugin extends JavaPlugin {
     /** Discord webhook messages. */
     public DiscordWebhook webhook() {
         return webhook;
+    }
+
+    /** The PCX service client and its last answer. Any thread. */
+    public ServiceClient serviceClient() {
+        return serviceClient;
+    }
+
+    /** What the PCX service's answers mean for admins. Any thread. */
+    public ServiceNotices serviceNotices() {
+        return serviceNotices;
+    }
+
+    /** True once the plugin is being disabled. Any thread. */
+    public boolean stopping() {
+        return stopping;
     }
 
     public PaperSettings settings() {

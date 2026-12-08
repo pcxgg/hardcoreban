@@ -72,6 +72,94 @@ public final class ConfigUpgrade {
     }
 
     /**
+     * Adds the top-level section {@code key} of {@code template}, with the comment lines right
+     * above it, to {@code text}: before the top-level key that follows it in the template when
+     * {@code text} has that key, otherwise at the end. Everything already in {@code text} is
+     * kept byte for byte. {@code text} unchanged when it already has {@code key} or the
+     * template does not.
+     */
+    public static String addSection(String text, String template, String key) {
+        String[] own = text.split("\n", -1);
+        if (topLevelLine(own, key) >= 0) {
+            return text;
+        }
+        String[] lines = template.split("\n", -1);
+        int at = topLevelLine(lines, key);
+        if (at < 0) {
+            return text;
+        }
+        int start = at;
+        while (start > 0 && lines[start - 1].startsWith("#")) {
+            start--;
+        }
+        int end = at + 1;
+        while (end < lines.length && (lines[end].isEmpty() || lines[end].startsWith(" ")
+                || lines[end].startsWith("#") && !nextTopLevelKeyFollows(lines, end))) {
+            end++;
+        }
+        // The section without the blank lines after it, and the key it comes before.
+        int last = end;
+        while (last > at + 1 && lines[last - 1].isBlank()) {
+            last--;
+        }
+        String section = String.join("\n", java.util.Arrays.copyOfRange(lines, start, last));
+        String following = null;
+        for (int i = end; i < lines.length && following == null; i++) {
+            Matcher matcher = KEY_LINE.matcher(stripLineEnd(lines[i]));
+            if (matcher.matches() && matcher.group(1).isEmpty()) {
+                following = unquote(matcher.group(2));
+            }
+        }
+        int before = following == null ? -1 : topLevelLine(own, following);
+        if (before < 0) {
+            String trimmed = text.stripTrailing();
+            return trimmed + "\n\n" + section + "\n";
+        }
+        while (before > 0 && own[before - 1].startsWith("#")) {
+            before--;
+        }
+        List<String> out = new ArrayList<>(List.of(own).subList(0, before));
+        out.addAll(List.of(section.split("\n", -1)));
+        out.add("");
+        out.addAll(List.of(own).subList(before, own.length));
+        return String.join("\n", out);
+    }
+
+    /**
+     * {@code text} with its top-level {@code config-version} set to {@code version}, or the key
+     * added at the top when it has none.
+     */
+    public static String setVersion(String text, int version) {
+        String[] lines = text.split("\n", -1);
+        int at = topLevelLine(lines, "config-version");
+        if (at < 0) {
+            return "config-version: " + version + "\n" + text;
+        }
+        lines[at] = "config-version: " + version;
+        return String.join("\n", lines);
+    }
+
+    /** The index of the line where top-level {@code key} starts, or -1. */
+    private static int topLevelLine(String[] lines, String key) {
+        for (int i = 0; i < lines.length; i++) {
+            Matcher matcher = KEY_LINE.matcher(stripLineEnd(lines[i]));
+            if (matcher.matches() && matcher.group(1).isEmpty() && unquote(matcher.group(2)).equals(key)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Whether the comment block starting at {@code index} leads straight into a top-level key. */
+    private static boolean nextTopLevelKeyFollows(String[] lines, int index) {
+        int i = index;
+        while (i < lines.length && lines[i].startsWith("#")) {
+            i++;
+        }
+        return i < lines.length && !lines[i].isEmpty() && !lines[i].startsWith(" ");
+    }
+
+    /**
      * Returns {@code template} with the value of every dotted path in {@code values} replaced.
      *
      * @param unplaced receives the paths of {@code values} that the template does not contain

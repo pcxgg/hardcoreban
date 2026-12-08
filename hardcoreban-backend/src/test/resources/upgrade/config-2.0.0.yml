@@ -1,0 +1,313 @@
+# HardcoreBan configuration.
+#
+# Changes take effect with /hardcoreban reload, except the storage section, which needs a
+# server restart. A value HardcoreBan cannot use is replaced by its default and reported in
+# the console (and by /hardcoreban reload).
+
+# The layout of this file. Do not change it.
+config-version: 2
+
+# Language of the messages: en, de, es, fr, it or pl. English uses messages.yml; the others
+# use messages_<language>.yml, which is created in this folder on first use. Messages missing
+# from a translation are shown in English. The translations other than English were drafted
+# by machine; corrections are welcome.
+language: "en"
+
+# How long a death in a hardcore world bans the player.
+# Examples: 30m, 12h, 7d, 1d12h, 2w, permanent. Units: s, m, h, d, w.
+ban-duration: "24h"
+
+worlds:
+  # Deaths in these worlds are banned (world names, not case-sensitive).
+  hardcore-worlds:
+    - "world"
+  # Also ban deaths in the Nether and End of each listed world (<world>_nether and
+  # <world>_the_end).
+  include-dimensions: true
+  # Ban deaths in every world; hardcore-worlds is then ignored.
+  affect-all-worlds: false
+
+death:
+  # Put the player into spectator mode between death and kick, so they can look around.
+  set-spectator: true
+  # Ticks from death to kick (20 ticks = 1 second). Only used with set-spectator: true;
+  # otherwise the player is kicked at once.
+  kick-delay-ticks: 60
+
+# Spectator mode: instead of being kicked and kept out, a player whose death bans stays
+# online as a spectator until the ban ends, also after a relog. Bans made with
+# /hardcoreban ban still keep the player out. A Velocity proxy lets these players through.
+spectator-mode:
+  enabled: false
+  # Where the player is put back into the game when the time is up:
+  # death (where they died), spawn (spawn of the first hardcore world), bed (their bed or
+  # respawn anchor), stay (wherever they flew to) or location (the location below).
+  # death and bed fall back to spawn when unknown.
+  restore-at: "death"
+  # Used with restore-at: location. "<world> <x> <y> <z>" or "<world> <x> <y> <z> <yaw> <pitch>".
+  location: "world 0 100 0"
+
+# Reviving: staff with hardcoreban.revive use /hardcoreban revive <player> for free.
+revive:
+  # The revive item lets any player with hardcoreban.revive.item (everyone by default)
+  # revive a player who died: hold it and run /hardcoreban revive <player>. It is used up.
+  # Staff hand it out with /hardcoreban reviveitem <player> [amount].
+  item:
+    enabled: false
+    # Any item material, for example NETHER_STAR or TOTEM_OF_UNDYING.
+    material: "NETHER_STAR"
+    # Display name, in MiniMessage format. The lore is revive-item-lore in messages.yml.
+    name: "<gold>Revive Token"
+    # Custom model data for resource packs. 0 = none.
+    custom-model-data: 0
+    # Item model, for example "minecraft:totem_of_undying" (Minecraft 1.21.4 and later).
+    # Empty = none.
+    item-model: ""
+    # Experience levels a revive with the item costs. 0 = free.
+    xp-cost: 0
+    recipe:
+      # Let players craft the revive item.
+      enabled: false
+      # Rows of the crafting grid; each character is an ingredient below, a space is empty.
+      shape:
+        - "GDG"
+        - "DTD"
+        - "GDG"
+      ingredients:
+        G: "GOLD_BLOCK"
+        D: "DIAMOND"
+        T: "TOTEM_OF_UNDYING"
+
+# Game mode a player gets back when they return after their ban: SURVIVAL, ADVENTURE or
+# CREATIVE. Only players HardcoreBan itself put into spectator mode are changed; staff who
+# are in spectator mode are never touched.
+reset-gamemode: "SURVIVAL"
+
+# Escalating ban lengths.
+escalation:
+  # constant: every ban lasts ban-duration (or the rank's ban-duration).
+  # ladder: the first ban lasts the first step, the next one the second step, and so on.
+  mode: "constant"
+  # Ban lengths for ban level 1, 2, 3, ... (ladder mode only).
+  ladder:
+    - "1h"
+    - "6h"
+    - "1d"
+    - "7d"
+  # Each full period without a counted death lowers the level by one. 0 = never.
+  decay-after: "7d"
+  # Highest level. Levels past the last step repeat the last step. 0 = number of steps.
+  max-level: 0
+
+# Lives: a counted death costs a life, and only the death that takes the last life bans.
+lives:
+  enabled: false
+  # Lives of a player who has not died yet.
+  starting: 3
+  # Upper limit for regeneration, killer rewards and /hardcoreban lives.
+  max: 3
+  # Lives a player gets back together with the ban that took their last life.
+  # Leave it out to use the starting lives.
+  # after-ban: 3
+  regeneration:
+    # Gain lives over time, counted from the last change. 0 = off. Example: 1d.
+    every: "0"
+    # Lives gained per period.
+    amount: 1
+  # A player who kills another player in a hardcore world gains a life.
+  killer-reward:
+    enabled: false
+    amount: 1
+    # Killing the same victim again within this time gives nothing. 0 = no cooldown.
+    same-victim-cooldown: "1h"
+
+# Ranks. A player with the permission hardcoreban.rank.<name> gets that rank; with several,
+# the highest priority wins. A rank may set ban-duration (constant mode), ladder (ladder
+# mode) and lives (starting and maximum lives). The permissions are not given to operators.
+# Example:
+#   ranks:
+#     vip:
+#       priority: 10
+#       ban-duration: "6h"
+#       lives: 5
+ranks: {}
+
+# Deaths in a player's first part of their time on the server do not count, measured from
+# their first join. 0 = off. Example: 30m.
+grace-period: "0"
+
+# Which kinds of death count. A death that does not count costs nothing.
+death-causes:
+  # Killed by a player.
+  player: true
+  # Killed by a mob or another entity.
+  entity: true
+  # Fall, fire, lava, drowning, suffocation and similar.
+  environment: true
+  # Falling into the void.
+  void: true
+  # Deaths with no recorded damage cause.
+  other: true
+
+# Leaving the server shortly after being hurt in a hardcore world counts as a death.
+# Being kicked and server shutdowns never count.
+combat-log:
+  enabled: false
+  # Seconds a hit keeps the player in combat.
+  tag-seconds: 15
+  # Damage from mobs puts the player in combat as well, not only damage from players.
+  include-mobs: false
+  # Tell the player when they enter combat.
+  warn: true
+
+# On-screen displays. Their texts are in messages.yml (actionbar-*, bossbar-*). Each player
+# can switch either off for themselves with /hardcoreban display <actionbar|bossbar> off.
+displays:
+  # Ticks between refreshes (20 ticks = 1 second).
+  update-ticks: 20
+  action-bar:
+    # Lives counter above the hotbar while in a hardcore world (needs lives.enabled).
+    enabled: false
+  boss-bar:
+    # Boss bar counting down the time left as a spectator, in combat or in the grace period.
+    enabled: false
+    # Colours: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.
+    # Styles: SOLID, SEGMENTED_6, SEGMENTED_10, SEGMENTED_12, SEGMENTED_20.
+    spectator:
+      enabled: true
+      color: "WHITE"
+      style: "SOLID"
+    combat:
+      enabled: true
+      color: "RED"
+      style: "SEGMENTED_10"
+    grace:
+      enabled: true
+      color: "GREEN"
+      style: "SOLID"
+
+# Cosmetic extras.
+effects:
+  # Lightning that does no damage and starts no fire, where the player died.
+  lightning:
+    # When the death bans.
+    on-ban: false
+    # When the death costs a life but does not ban (lives.enabled).
+    on-life-lost: false
+  lives-prefix:
+    # Put the lives-prefix message (messages.yml) in front of each name in the player list
+    # (needs lives.enabled).
+    player-list: false
+
+# The ban menu, /hardcoreban gui (for staff with hardcoreban.gui).
+admin-gui:
+  enabled: true
+  # How much one click on the extend and shorten buttons changes a ban. Up to three steps.
+  steps:
+    - "1h"
+    - "1d"
+
+# /hardcoreban stats and /hardcoreban top. Deaths and survival times are recorded either way.
+stats:
+  enabled: true
+
+# Discord webhook messages for bans. Sending happens in the background: a slow or failing
+# Discord never affects the game. Player names and reasons are escaped, and the messages
+# cannot ping anyone.
+webhooks:
+  enabled: false
+  # Server settings > Integrations > Webhooks > Copy Webhook URL.
+  url: ""
+  # Name and avatar the messages are posted with. Empty = the webhook's own.
+  username: "HardcoreBan"
+  avatar-url: ""
+  # One embed per event. Placeholders: {player}, {uuid}, {duration} (ban length),
+  # {time} (time left), {reason}, {by}, {source} (death, admin, ...), {level} (ban level),
+  # {cause} and {world} (death bans).
+  # Colours: "#RRGGBB".
+  ban:
+    enabled: true
+    title: "{player} was banned"
+    description: "**{player}** is banned for {duration} ({source}).\nReason: {reason}"
+    color: "#E74C3C"
+  # /hardcoreban unban.
+  unban:
+    enabled: true
+    title: "{player} was pardoned"
+    description: "**{by}** lifted the ban of **{player}**.\nReason: {reason}"
+    color: "#2ECC71"
+  revive:
+    enabled: true
+    title: "{player} was revived"
+    description: "**{by}** revived **{player}**."
+    color: "#F1C40F"
+  # A ban ran out. With several servers sharing one MySQL database, every server that has
+  # the player's ban loaded reports its end: switch this off on all but one of them.
+  expire:
+    enabled: true
+    title: "{player}'s ban has ended"
+    description: "The {duration} ban of **{player}** has ended."
+    color: "#3498DB"
+
+# Console commands run on ban events, for example to change a permission group or to give a
+# reward. Each entry is one command, without a leading slash. Placeholders: {player}, {uuid};
+# for bans and revives also {duration} ("1d 2h"), {duration_compact} ("1d2h"), {time} (left),
+# {reason}, {by}, {source}, {level}, {cause}, {world}; for lives {lives} (left), {max}, {cause}, {world}.
+# Values are cleaned before they are put in: only letters, digits, spaces and _ . - , : ! ?
+# remain, so a name or a reason can never add a command. Put {reason} last.
+command-hooks:
+  # After any ban (a death, or /hardcoreban ban).
+  on-ban: []
+  # When a player is back in the game for the first time after a ban ended.
+  on-return: []
+  # After a player was revived.
+  on-revive: []
+  # After a death cost a life (lives.enabled), the last one too.
+  on-life-lost: []
+  # Run these commands INSTEAD of a HardcoreBan ban when a death would ban, for example to use
+  # another ban plugin. Lives, ban levels and statistics are still counted; HardcoreBan then
+  # neither kicks the player nor keeps them out.
+  replace-ban:
+    enabled: false
+    commands:
+      - "tempban {player} {duration_compact} Died in hardcore mode"
+
+# What to do while the ban list cannot be read (database down since startup):
+# true refuses every login with a "try again later" message, false lets everyone in.
+# Bans already loaded are always enforced, and a ban that cannot be saved is kept in memory
+# and on disk and retried until it is.
+fail-closed: true
+
+# Log extra detail about every decision.
+debug: false
+
+storage:
+  # sqlite: a file in this plugin's folder; nothing to set up.
+  # mysql: a MySQL or MariaDB server; required to enforce bans on a Velocity proxy as well.
+  type: "sqlite"
+  # Prefix of every table HardcoreBan creates (letters, digits, underscores).
+  table-prefix: "hardcoreban_"
+  # How often the ban list is re-read, to pick up bans made on other servers.
+  refresh-interval-seconds: 30
+  # Pause between attempts while the database is unreachable.
+  retry-interval-seconds: 10
+  sqlite:
+    # File name in the plugin folder, or an absolute path.
+    file: "bans.db"
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "minecraft"
+    username: "root"
+    password: ""
+    # Require an encrypted connection.
+    ssl: false
+    # Extra JDBC driver properties, for example:
+    #   properties:
+    #     serverTimezone: "UTC"
+    properties: {}
+  pool:
+    # Connections kept open to MySQL/MariaDB.
+    maximum-size: 2
+    # Milliseconds to wait for a connection before a query fails.
+    connection-timeout-ms: 5000

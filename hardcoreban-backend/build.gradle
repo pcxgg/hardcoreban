@@ -118,6 +118,8 @@ tasks.named('compileTestJava') {
 tasks.named('test') {
     // sqlite-jdbc loads its native library through System.load.
     jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // Keeps the PCX service client off the network: nothing listens on port 1.
+    systemProperty 'hardcoreban.service.url', 'http://127.0.0.1:1'
 }
 
 def spigotTest = tasks.register('spigotTest', Test) {
@@ -298,6 +300,9 @@ def download = { String url, File target, String expectedSha256 ->
     }
 }
 
+// Nothing listens on port 1: the PCX service client never reaches api.pcx.sh from an e2e server.
+def e2eJvmArgs = ['-Xmx2G', '-Dhardcoreban.service.url=http://127.0.0.1:1']
+
 def stageE2eFiles = { files, config = e2eConfig ->
     files.file('plugins/HardcoreBan/config.yml', config.get())
     files.file('plugins/HcbE2E.jar', e2eHelperJar.get().archiveFile.get().asFile)
@@ -315,7 +320,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(e2ePort)
             spec.rconPort.set(e2eRconPort)
-            spec.jvmArgs.set(['-Xmx2G'])
+            spec.jvmArgs.set(e2eJvmArgs)
             spec.writeFiles { files -> stageE2eFiles(files) }
         }
         envs.create('features', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
@@ -324,7 +329,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(featuresPort)
             spec.rconPort.set(featuresRconPort)
-            spec.jvmArgs.set(['-Xmx2G'])
+            spec.jvmArgs.set(e2eJvmArgs)
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
         }
         envs.create('hardcore', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
@@ -333,7 +338,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(hardcorePort)
             spec.rconPort.set(hardcoreRconPort)
-            spec.jvmArgs.set(['-Xmx2G'])
+            spec.jvmArgs.set(e2eJvmArgs)
             spec.writeFiles { files ->
                 stageE2eFiles(files)
                 // plugwright adds its own keys (port, RCON, online-mode) and keeps this one.
@@ -346,7 +351,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(foliaPort)
             spec.rconPort.set(foliaRconPort)
-            spec.jvmArgs.set(['-Xmx2G'])
+            spec.jvmArgs.set(e2eJvmArgs)
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.folia', 'cache', 'libraries'])
             spec.writeFiles { files -> stageE2eFiles(files) }
         }
@@ -356,7 +361,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(spigotPort)
             spec.rconPort.set(spigotRconPort)
-            spec.jvmArgs.set(['-Xmx2G'])
+            spec.jvmArgs.set(e2eJvmArgs)
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.spigot', 'cache', 'libraries',
                                            'bundler'])
             spec.writeFiles { files -> stageE2eFiles(files) }
@@ -367,7 +372,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(featuresFoliaPort)
             spec.rconPort.set(featuresFoliaRconPort)
-            spec.jvmArgs.set(['-Xmx2G'])
+            spec.jvmArgs.set(e2eJvmArgs)
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.folia', 'cache', 'libraries'])
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
         }
@@ -377,7 +382,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(featuresSpigotPort)
             spec.rconPort.set(featuresSpigotRconPort)
-            spec.jvmArgs.set(['-Xmx2G'])
+            spec.jvmArgs.set(e2eJvmArgs)
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.spigot', 'cache', 'libraries',
                                            'bundler'])
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }

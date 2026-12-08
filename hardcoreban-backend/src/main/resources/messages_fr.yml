@@ -202,3 +202,12 @@ cause-sonic-boom: "onde sonique"
 cause-custom: "personnalisée"
 cause-unknown: "inconnue"
 cause-combat-log: "déconnexion en combat"
+
+# ---------------------------------------------------------------- service PCX (api.pcx.sh)
+
+update-available: "<gold>HardcoreBan <white><latest></white> est disponible ; ce serveur utilise <version>. <gray><url>"
+service-announcement: "<gold>Nouvelles de HardcoreBan :</gold> <white><text></white> <gray><url>"
+service-announcement-critical: "<red><bold>Avertissement HardcoreBan :</bold></red> <white><text></white> <gray><url>"
+service-incompatible: "<red>HardcoreBan <version> ne prend pas en charge Minecraft <minecraft> ; <required> ou plus récent oui. <gray><url>"
+service-unsafe: "<red>HardcoreBan <version> a un problème connu : <reason>. Mets à jour vers <fixed>. <gray><url>"
+service-unsafe-unfixed: "<red>HardcoreBan <version> a un problème connu : <reason>. Il n'y a pas encore de correctif. <gray><url>"

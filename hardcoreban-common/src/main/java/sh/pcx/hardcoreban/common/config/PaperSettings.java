@@ -33,6 +33,7 @@ import sh.pcx.hardcoreban.common.world.WorldMatcher;
  * @param commandHooks   console commands on ban events (none by default)
  * @param adminGui       the /hardcoreban gui menu (on by default)
  * @param stats          /hardcoreban stats and top (on by default)
+ * @param service        what HardcoreBan asks the PCX service (api.pcx.sh) for (on by default)
  * @param language       one of {@link #LANGUAGES}: which bundled messages file is used
  */
 public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolean setSpectator,
@@ -43,10 +44,14 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                             CombatLogSettings combatLog, SpectatorSettings spectatorMode,
                             ReviveSettings revive, DisplaySettings displays, EffectsSettings effects,
                             WebhookSettings webhooks, CommandHookSettings commandHooks,
-                            AdminGuiSettings adminGui, StatsSettings stats, String language) {
+                            AdminGuiSettings adminGui, StatsSettings stats, ServiceSettings service,
+                            String language) {
 
-    /** Current {@code config-version}. 1.1.x files have none. */
-    public static final int CONFIG_VERSION = 2;
+    /**
+     * Current {@code config-version}. 1.1.x files have none; 2.0.0 wrote 2, which lacks the
+     * {@code service} section.
+     */
+    public static final int CONFIG_VERSION = 3;
 
     /** Languages with a bundled messages file; English is the fallback for all of them. */
     public static final List<String> LANGUAGES = List.of("en", "de", "es", "fr", "it", "pl");
@@ -111,6 +116,7 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                 CommandHookSettings.read(reader),
                 AdminGuiSettings.read(reader),
                 StatsSettings.read(reader),
+                ServiceSettings.read(reader),
                 language);
     }
 }

@@ -5,7 +5,7 @@
 # the console (and by /hardcoreban reload).
 
 # The layout of this file. Do not change it.
-config-version: 2
+config-version: 3
 
 # Language of the messages: en, de, es, fr, it or pl. English uses messages.yml; the others
 # use messages_<language>.yml, which is created in this folder on first use. Messages missing
@@ -280,6 +280,23 @@ fail-closed: true
 
 # Log extra detail about every decision.
 debug: false
+
+# The PCX service (api.pcx.sh), which tells HardcoreBan about new releases and known
+# problems. At start-up and every six hours HardcoreBan asks it one question: what is new for
+# HardcoreBan. Nothing about this server is sent, nothing is downloaded or installed on its
+# own, and when the service cannot be reached nothing changes. What it says is logged in the
+# console, and players with the hardcoreban.notify permission are told when they join.
+# More: https://docs.pcx.sh/hardcoreban/
+service:
+  # Off: HardcoreBan never contacts the service.
+  enabled: true
+  # Tell admins about a newer release.
+  updates: true
+  # Show the author's announcements (each one once; urgent ones on every start).
+  announcements: true
+  # Warn when this Minecraft version needs a newer HardcoreBan, or this version has a known
+  # problem.
+  compatibility: true
 
 storage:
   # sqlite: a file in this plugin's folder; nothing to set up.

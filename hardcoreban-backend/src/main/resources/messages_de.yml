@@ -202,3 +202,12 @@ cause-sonic-boom: "Schallwelle"
 cause-custom: "eigene"
 cause-unknown: "unbekannt"
 cause-combat-log: "Kampf verlassen"
+
+# ---------------------------------------------------------------- PCX-Dienst (api.pcx.sh)
+
+update-available: "<gold>HardcoreBan <white><latest></white> ist verfügbar; dieser Server nutzt <version>. <gray><url>"
+service-announcement: "<gold>HardcoreBan-Neuigkeit:</gold> <white><text></white> <gray><url>"
+service-announcement-critical: "<red><bold>HardcoreBan-Warnung:</bold></red> <white><text></white> <gray><url>"
+service-incompatible: "<red>HardcoreBan <version> unterstützt Minecraft <minecraft> nicht; <required> oder neuer schon. <gray><url>"
+service-unsafe: "<red>HardcoreBan <version> hat ein bekanntes Problem: <reason>. Aktualisiere auf <fixed>. <gray><url>"
+service-unsafe-unfixed: "<red>HardcoreBan <version> hat ein bekanntes Problem: <reason>. Es gibt noch keine Lösung. <gray><url>"
