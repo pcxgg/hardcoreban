@@ -138,7 +138,14 @@ public final class DataSources {
 
     /** What to tell the owner when the server has none of {@link #MYSQL_DRIVERS}. */
     static String noMysqlDriverMessage() {
-        return "No MySQL/MariaDB JDBC driver found on this server (looked for " + String.join(", ", MYSQL_DRIVERS)
+        return noMysqlDriverMessage(MYSQL_DRIVERS);
+    }
+
+    static String noMysqlDriverMessage(List<String> drivers) {
+        // Distinct: CraftBukkit rewrites the string com.mysql.jdbc.Driver in plugin classes to
+        // com.mysql.cj.jdbc.Driver, so on Spigot the last name repeats the first.
+        return "No MySQL/MariaDB JDBC driver found on this server (looked for "
+                + String.join(", ", drivers.stream().distinct().toList())
                 + "). Put mysql-connector-j or the MariaDB connector in the server's libraries, or set"
                 + " storage.type to sqlite in config.yml.";
     }

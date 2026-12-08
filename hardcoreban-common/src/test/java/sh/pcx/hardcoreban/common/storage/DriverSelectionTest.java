@@ -73,4 +73,14 @@ class DriverSelectionTest {
         }
         assertTrue(error.getMessage().contains("set storage.type to sqlite"), error.getMessage());
     }
+
+    @Test
+    void theMessageNamesEachDriverOnceAlsoWhenSpigotRewroteTheLegacyName() {
+        // On Spigot, CraftBukkit's commodore rewrites the literal com.mysql.jdbc.Driver in plugin
+        // classes to com.mysql.cj.jdbc.Driver, so the list the plugin sees names that one twice.
+        String message = DataSources.noMysqlDriverMessage(
+                List.of(DataSources.MYSQL_DRIVER, DataSources.MARIADB_DRIVER, DataSources.MYSQL_DRIVER));
+
+        assertTrue(message.contains("(looked for com.mysql.cj.jdbc.Driver, org.mariadb.jdbc.Driver)"), message);
+    }
 }
