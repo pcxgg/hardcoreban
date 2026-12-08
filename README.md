@@ -91,7 +91,8 @@ bans are migrated on first start. The steps are in the [changelog](CHANGELOG.md)
 1. A player dies in a hardcore world (or its Nether or End).
 2. The ban is recorded at once and kept in memory; the database write happens in the background
    and is retried until it succeeds, so a database hiccup never loses a ban.
-3. The player is put into spectator mode and kicked `death.kick-delay-ticks` later.
+3. The player is put into spectator mode and kicked `death.kick-delay-ticks` later; with
+   `death.set-spectator: false` they are kicked at once.
 4. Logins are checked before the player joins (`AsyncPlayerPreLoginEvent`), against the in-memory
    ban list. No database query ever runs on a server thread.
 5. When the ban ends, a player who is online (spectator mode) is restored at once; one who is
@@ -226,8 +227,8 @@ Each has its own commented section in `config.yml`. All are off by default excep
 | `command-hooks` | Console commands on ban, first return after a ban, revive and life lost; or `replace-ban` to hand bans to another plugin. Placeholders as for webhooks plus `{duration_compact}` (`1d2h`), and `{lives}`, `{max}` for lives. Values are cleaned to letters, digits, spaces and `_ . - , : ! ?` (at most 100 characters), so they cannot add a command; put `{reason}` last. |
 
 Bedrock players (Floodgate installed): names work with or without the Floodgate prefix in
-commands and tab completion. A prefix other than `.`, `-` or `_` is stripped from `{player}` in
-command hooks.
+commands and tab completion. In command hooks a Floodgate prefix other than `.`, `-` or `_` is
+removed from `{player}` by the cleaning described above.
 
 ## Velocity
 
@@ -254,7 +255,7 @@ storage:
   mysql: { host: "localhost", port: 3306, database: "minecraft", username: "root", password: "" }
 ```
 
-Commands: `/vhardcoreban` (`/vhcb`) `check <player>`, `list`, `status`, `reload`, all under
+Commands: `/vhardcoreban` (`/vhcb`) `check <player>`, `list [page]`, `status`, `reload`, all under
 `hardcoreban.admin`. Players serving a ban as a spectator (`spectator-mode`) are let through.
 
 The proxy's view of new bans lags by up to `refresh-interval-seconds`; the backend's own pre-login
