@@ -30,7 +30,8 @@ worlds:
 death:
   # Put the player into spectator mode between death and kick, so they can look around.
   set-spectator: true
-  # Ticks from death to kick (20 ticks = 1 second).
+  # Ticks from death to kick (20 ticks = 1 second). Only used with set-spectator: true;
+  # otherwise the player is kicked at once.
   kick-delay-ticks: 60
 
 # Spectator mode: instead of being kicked and kept out, a player whose death bans stays
@@ -145,7 +146,7 @@ death-causes:
   environment: true
   # Falling into the void.
   void: true
-  # Everything else (for example /kill).
+  # Deaths with no recorded damage cause.
   other: true
 
 # Leaving the server shortly after being hurt in a hardcore world counts as a death.
