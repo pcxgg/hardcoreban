@@ -177,18 +177,29 @@ public final class Migrations {
             throw new SQLException("Database schema version " + from + " is newer than this version of "
                     + "HardcoreBan understands (" + target + "); update the plugin");
         }
+        // The version this server migrated from: steps another server applied after the version
+        // was read above are not this server's to report (nor its 1.1.x import).
+        int migratedFrom = from;
+        boolean appliedAny = false;
         for (Step step : steps.subList(from, target)) {
+            boolean applied;
             try {
-                apply(connection, dialect, versionTable, prefix, step, now);
+                applied = apply(connection, dialect, versionTable, prefix, step, now);
             } catch (SQLException e) {
                 // Two servers starting on one empty database both run the step; the one that
                 // records it second fails on the duplicate version. The step is done either way.
-                if (currentVersion(connection, prefix) >= step.version()) {
-                    continue;
+                if (currentVersion(connection, prefix) < step.version()) {
+                    throw e;
                 }
-                throw e;
+                applied = false;
+            }
+            if (applied) {
+                appliedAny = true;
+            } else if (!appliedAny) {
+                migratedFrom = step.version();
             }
         }
+        from = migratedFrom;
         int importedActive = 0;
         int importedHistory = 0;
         if (from == 1 && target >= 2) {
@@ -198,20 +209,29 @@ public final class Migrations {
         return new Result(from, target, importedActive, importedHistory);
     }
 
-    private static void apply(Connection connection, SqlDialect dialect, String versionTable, String prefix,
-                              Step step, long now) throws SQLException {
+    /** Applies one step; false when another server already had (SQLite, read under the lock). */
+    private static boolean apply(Connection connection, SqlDialect dialect, String versionTable, String prefix,
+                                 Step step, long now) throws SQLException {
         if (dialect == SqlDialect.MYSQL) {
             // DDL commits on its own in MySQL; the step is written to be re-runnable instead.
             step.body().apply(connection, dialect, prefix);
             record(connection, versionTable, step.version(), now);
-            return;
+            return true;
         }
         boolean autoCommit = connection.getAutoCommit();
+        // BEGIN IMMEDIATE (DataSources): the file's write lock is held from here, so the version
+        // read next is the one this step would be recorded over. Another server that started at
+        // the same time may have applied the step since this one first read the version.
         connection.setAutoCommit(false);
         try {
+            if (currentVersion(connection, prefix) >= step.version()) {
+                connection.rollback();
+                return false;
+            }
             step.body().apply(connection, dialect, prefix);
             record(connection, versionTable, step.version(), now);
             connection.commit();
+            return true;
         } catch (SQLException | RuntimeException e) {
             connection.rollback();
             throw e;
