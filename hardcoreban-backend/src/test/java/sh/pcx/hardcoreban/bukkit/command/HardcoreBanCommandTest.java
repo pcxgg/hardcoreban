@@ -17,6 +17,7 @@ import sh.pcx.hardcoreban.common.model.Ban;
 import sh.pcx.hardcoreban.common.model.BanSource;
 import sh.pcx.hardcoreban.common.model.HistoryEntry;
 import sh.pcx.hardcoreban.common.model.LiftType;
+import sh.pcx.hardcoreban.common.storage.SqlBanStorage;
 import sh.pcx.hardcoreban.common.time.BanDuration;
 
 class HardcoreBanCommandTest extends PluginTestSupport {
@@ -99,7 +100,47 @@ class HardcoreBanCommandTest extends PluginTestSupport {
     void unbanOfAPlayerWhoIsNotBanned() {
         join("Alice");
         console("hcb unban Alice");
+        // Answered after the ban list has been read again (see the next test).
+        awaitConsole("is not banned");
         assertEquals(List.of("Alice is not banned."), consoleLines());
+    }
+
+    /**
+     * Two servers on one database: a ban made on the other server since this one last read the
+     * ban list is lifted, not answered with "not banned" (the proxy trial found this: an unban on
+     * the second hardcore server seconds after a ban on the first did nothing).
+     */
+    @Test
+    void unbanLiftsABanAnotherServerMadeSinceTheLastRefresh() throws Exception {
+        PlayerMock alice = join("Alice");
+        awaitSaved();
+        alice.disconnect();
+        long now = plugin.service().now();
+        SqlBanStorage otherServer = new SqlBanStorage(plugin.settings().storage(), plugin.getDataFolder().toPath(),
+                false, line -> { });
+        try {
+            otherServer.init();
+            otherServer.insertBan(Ban.simple(alice.getUniqueId(), "Alice", now, now + 3_600_000, BanSource.ADMIN,
+                    "elsewhere", "Admin"));
+        } finally {
+            otherServer.close();
+        }
+        assertFalse(banned(alice.getUniqueId()), "this server has not read the ban yet");
+
+        console("hcb unban Alice");
+
+        awaitConsole("Lifted the hardcore ban of Alice.");
+        assertFalse(banned(alice.getUniqueId()));
+        awaitSaved();
+        SqlBanStorage check = new SqlBanStorage(plugin.settings().storage(), plugin.getDataFolder().toPath(),
+                false, line -> { });
+        try {
+            check.init();
+            assertTrue(check.loadActiveBans().stream().noneMatch(ban -> ban.uuid().equals(alice.getUniqueId())),
+                    "lifted in the database too");
+        } finally {
+            check.close();
+        }
     }
 
     @Test

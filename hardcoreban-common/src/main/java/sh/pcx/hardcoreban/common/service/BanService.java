@@ -391,6 +391,23 @@ public final class BanService {
 
     // ------------------------------------------------------------------ async queries
 
+    /**
+     * Reads the ban list from the database now rather than at the next refresh, so a ban
+     * another server made moments ago is in the cache when the future completes. For a command
+     * that would otherwise answer from a cache that has not seen it yet ({@code /hcb unban} on a
+     * shared database). Runs on the storage thread; fails when the database is not connected,
+     * and leaves the cache as it was when the read fails (logged as any refresh is).
+     */
+    public CompletableFuture<Void> refreshNow() {
+        return query(() -> {
+            if (loaded) {
+                lastRefreshAttemptAt = clock.getAsLong();
+                refresh();
+            }
+            return null;
+        });
+    }
+
     public CompletableFuture<List<HistoryEntry>> history(UUID uuid, int limit) {
         return query(() -> storage.history(uuid, limit));
     }

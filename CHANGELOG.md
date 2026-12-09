@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new player reaching two servers on one shared database at the same moment no longer logs
   "Could not save player data ... Deadlock found" and leaves the change waiting ten seconds for a
   retry: the save is run again at once.
+- `/hcb unban` on a server sharing MySQL/MariaDB with others lifts a ban another server made in
+  the last `refresh-interval-seconds` instead of answering "<player> is not banned" and leaving the
+  player banned (and kept off the hardcore servers by the Velocity proxy): it reads the ban list
+  again before it answers.
 - A `pending-writes.bin` that cannot be read (damaged, or written by a newer HardcoreBan) is moved
   to `pending-writes.bin.unreadable-<time>` instead of being overwritten by the next change that
   cannot be saved; the log says where it went.

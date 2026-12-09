@@ -254,15 +254,30 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
         }
         String reason = args.length > 1 ? String.join(" ", Arrays.copyOfRange(args, 1, args.length)) : null;
         lookup(sender, args[0], target -> {
-            Optional<Ban> lifted = plugin.enforcement().pardon(target.uuid(), sender.getName(), reason);
-            if (lifted.isEmpty()) {
-                send(sender, "not-banned", "player", target.name());
+            if (pardon(sender, target, reason)) {
                 return;
             }
-            send(sender, "unbanned", "player", lifted.get().name());
-            plugin.log().info(sender.getName() + " lifted the hardcore ban of " + lifted.get().name()
-                    + (reason == null ? "" : " (" + reason + ")"));
+            // Not in this server's cache. On a shared database another server may have banned
+            // the player since the last refresh: read the ban list now and try once more before
+            // saying the player is not banned.
+            whenDone(sender, plugin.service().refreshNow(), refreshed -> {
+                if (!pardon(sender, target, reason)) {
+                    send(sender, "not-banned", "player", target.name());
+                }
+            });
         });
+    }
+
+    /** Lifts {@code target}'s ban if the cache has one, and says so; false when it has none. */
+    private boolean pardon(CommandSender sender, KnownPlayer target, String reason) {
+        Optional<Ban> lifted = plugin.enforcement().pardon(target.uuid(), sender.getName(), reason);
+        if (lifted.isEmpty()) {
+            return false;
+        }
+        send(sender, "unbanned", "player", lifted.get().name());
+        plugin.log().info(sender.getName() + " lifted the hardcore ban of " + lifted.get().name()
+                + (reason == null ? "" : " (" + reason + ")"));
+        return true;
     }
 
     private void check(CommandSender sender, String label, String[] args) {

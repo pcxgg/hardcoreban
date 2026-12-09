@@ -323,6 +323,35 @@ class BanServiceTest {
         assertEquals(List.of("discovered Bob", "lifted Bob OTHER remote"), events);
     }
 
+    /** /hcb unban on a shared database: a ban another server made since the last refresh is read at once. */
+    @Test
+    void refreshNowReadsABanAnotherServerMadeBeforeTheNextRefresh() {
+        BanService service = started();
+        long now = clock.get();
+        storage.active.put(BOB, Ban.simple(BOB, "Bob", now, now + 3_600_000, BanSource.ADMIN, null, "Admin"));
+        assertEquals(Access.ALLOWED, service.check(BOB).access(), "not before a refresh");
+
+        java.util.concurrent.CompletableFuture<Void> refreshed = service.refreshNow();
+        drain();
+
+        assertTrue(refreshed.isDone() && !refreshed.isCompletedExceptionally());
+        assertEquals(Access.BANNED, service.check(BOB).access());
+        assertTrue(service.unban(BOB, LiftType.PARDONED, "Admin", null).isPresent());
+    }
+
+    @Test
+    void refreshNowFailsWhileTheDatabaseIsNotConnected() {
+        storage.down = true;
+        BanService service = service(false, true, 0);
+        service.start();
+        drain();
+
+        java.util.concurrent.CompletableFuture<Void> refreshed = service.refreshNow();
+        drain();
+
+        assertTrue(refreshed.isCompletedExceptionally());
+    }
+
     /** The refresh reads only player rows saved since the last read, and the whole table rarely. */
     @Test
     void refreshReadsOnlyChangedPlayerRows() {
