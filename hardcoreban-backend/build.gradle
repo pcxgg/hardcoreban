@@ -237,10 +237,22 @@ apply plugin: 'io.github.drownek.plugwright'
 //   ./gradlew :hardcoreban-backend:plugwrightTest
 // (reports in build/reports/plugwright/). The runner package is linked from a plugwright
 // checkout next to this repository (../plugwright, the pcxgg fork); see src/test/e2e/package.json.
-// Ports are overridable so several checkouts can run at once:
-//   ./gradlew :hardcoreban-backend:plugwrightTest -Pe2ePort=25570 -Pe2eRconPort=25580
-def e2ePort = (findProperty('e2ePort') ?: '25569') as int
-def e2eRconPort = (findProperty('e2eRconPort') ?: '25579') as int
+//
+// Ports. HardcoreBan has two blocks of twenty in the port registry (the pcx-plugin skill's
+// references/environment.md). The environments that predate the test kit (local, folia, spigot,
+// features, featuresFolia, featuresSpigot, hardcore) use the legacy block from 25540
+// (-Pe2eLegacyBlock=<base> moves them): game ports +0 to +6, RCON the game port +10, and the PCX
+// service stand-ins (pcx-service.spec.ts) on +7 to +9 and +17 to +19. The test kit's environments
+// (version matrix, proxies) use the block from 25670 (-Pe2eBlock=<base>; see below).
+//   +0/+10 local (Paper)   +1/+11 folia   +2/+12 spigot   +3/+13 features   +4/+14 featuresFolia
+//   +5/+15 featuresSpigot  +6/+16 hardcore
+//   stand-ins: +7 local, +8 folia, +9 spigot, +17 features and hardcore (both Paper, never run
+//   together), +18 featuresFolia, +19 featuresSpigot
+// One port can still be moved on its own, e.g. -Pe2ePort=<game> -Pe2eRconPort=<rcon>.
+def e2eLegacyBlock = (findProperty('e2eLegacyBlock') ?: '25540') as int
+def legacyPort = { String name, int offset -> (findProperty(name) ?: (e2eLegacyBlock + offset).toString()) as int }
+def e2ePort = legacyPort('e2ePort', 0)
+def e2eRconPort = legacyPort('e2eRconPort', 10)
 
 def e2eHelperJar = tasks.register('e2eHelperJar', Jar) {
     archiveFileName = 'HcbE2E.jar'
@@ -269,8 +281,8 @@ def e2eConfig = providers.provider {
 // Lives (2 of 2) and combat logging (mobs included) are on; the specs switch spectator mode on
 // and off through the helper plugin. The feature specs are the features-*.spec.ts files; they
 // declare environments: ['features'], so the other environments list them as skipped.
-def featuresPort = (findProperty('e2eFeaturesPort') ?: '25587') as int
-def featuresRconPort = (findProperty('e2eFeaturesRconPort') ?: '25597') as int
+def featuresPort = legacyPort('e2eFeaturesPort', 3)
+def featuresRconPort = legacyPort('e2eFeaturesRconPort', 13)
 def e2eFeaturesConfig = providers.provider {
     def text = e2eConfig.get()
     ['lives:\n  enabled: false': 'lives:\n  enabled: true',
@@ -290,8 +302,8 @@ def e2eFeaturesConfig = providers.provider {
 // matrix, for the hardcore-*.spec.ts files (environments: ['hardcore']): there a respawn puts the
 // player into spectator, also after their ban has ended.
 //   ./gradlew :hardcoreban-backend:plugwrightTestHardcore
-def hardcorePort = (findProperty('e2eHardcorePort') ?: '25588') as int
-def hardcoreRconPort = (findProperty('e2eHardcoreRconPort') ?: '25598') as int
+def hardcorePort = legacyPort('e2eHardcorePort', 6)
+def hardcoreRconPort = legacyPort('e2eHardcoreRconPort', 16)
 
 // Smoke environments, outside the plugwrightTest matrix. plugwright itself only downloads
 // Paper, so the server jar (and the version marker the provisioner checks) is staged into the
@@ -302,26 +314,30 @@ def hardcoreRconPort = (findProperty('e2eHardcoreRconPort') ?: '25598') as int
 //       -PspigotJar=<server jar>, or built once with BuildTools build 201 (needs network and
 //       git, a few minutes) into src/test/e2e/generated/spigot-buildtools.
 // Every download is pinned to a build number and checked against its SHA-256.
+// Paper 26.3 for local, features and hardcore (and the matrix's Paper 26.3 row and the proxy's
+// Paper backends), downloaded by plugwright and checked against its SHA-256.
+def paperBuild = 273
+def paperSha256 = '2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364'
 def foliaVersion = '26.3'
 def foliaBuild = 30
 def foliaSha256 = 'a49e498c4973edbd1aaac2ca72da72e06ad8d423842f6a9595fab60e33f07cab'
-def foliaPort = (findProperty('e2eFoliaPort') ?: '25573') as int
-def foliaRconPort = (findProperty('e2eFoliaRconPort') ?: '25583') as int
+def foliaPort = legacyPort('e2eFoliaPort', 1)
+def foliaRconPort = legacyPort('e2eFoliaRconPort', 11)
 def spigotVersion = '26.3'
 // The Spigot build BuildTools compiles (hub.spigotmc.org/versions/4665.json: Spigot bed90fc,
 // CraftBukkit 227878d), and the BuildTools build that compiles it.
 def spigotBuild = '4665'
 def buildToolsBuild = 201
 def buildToolsSha256 = '81ed06f5ce5fb705b558bf9b3cc2c5c53cdd9742406c5338c452faa13a1e1c24'
-def spigotPort = (findProperty('e2eSpigotPort') ?: '25574') as int
-def spigotRconPort = (findProperty('e2eSpigotRconPort') ?: '25584') as int
+def spigotPort = legacyPort('e2eSpigotPort', 2)
+def spigotRconPort = legacyPort('e2eSpigotRconPort', 12)
 // The features specs on Folia and Spigot, with the features config:
 //   ./gradlew :hardcoreban-backend:plugwrightTestFeaturesFolia
 //   ./gradlew :hardcoreban-backend:plugwrightTestFeaturesSpigot   (-PspigotJar as above)
-def featuresFoliaPort = (findProperty('e2eFeaturesFoliaPort') ?: '25591') as int
-def featuresFoliaRconPort = (findProperty('e2eFeaturesFoliaRconPort') ?: '25601') as int
-def featuresSpigotPort = (findProperty('e2eFeaturesSpigotPort') ?: '25592') as int
-def featuresSpigotRconPort = (findProperty('e2eFeaturesSpigotRconPort') ?: '25602') as int
+def featuresFoliaPort = legacyPort('e2eFeaturesFoliaPort', 4)
+def featuresFoliaRconPort = legacyPort('e2eFeaturesFoliaRconPort', 14)
+def featuresSpigotPort = legacyPort('e2eFeaturesSpigotPort', 5)
+def featuresSpigotRconPort = legacyPort('e2eFeaturesSpigotRconPort', 15)
 
 def sha256 = { File file ->
     def digest = java.security.MessageDigest.getInstance('SHA-256')
@@ -349,11 +365,14 @@ def download = { String url, File target, String expectedSha256 ->
 }
 
 // The PCX service client of an e2e server never reaches api.pcx.sh: it is pointed at a local
-// port 3000 above the server's own, where nothing listens except while pcx-service.spec.ts runs
-// its stand-in there (the spec reads the address with /hcbe2e prop hardcoreban.service.url).
-def e2eJvmArgs = { int gamePort ->
-    ['-Xmx2G', "-Dhardcoreban.service.url=http://127.0.0.1:${gamePort + 3000}".toString()]
+// port of the legacy block (see above), where nothing listens except while pcx-service.spec.ts
+// runs its stand-in there (the spec reads the address with /hcbe2e prop hardcoreban.service.url).
+// The matrix rows and the proxy backends do not run that spec; theirs points at port 1, where
+// nothing listens.
+def e2eJvmArgs = { int standInPort ->
+    ['-Xmx2G', "-Dhardcoreban.service.url=http://127.0.0.1:${standInPort}".toString()]
 }
+def noStandIn = 1
 
 def stageE2eFiles = { files, config = e2eConfig ->
     files.file('plugins/HardcoreBan/config.yml', config.get())
@@ -381,10 +400,12 @@ plugwright {
             // Paper 26.3 (Adventure 5), the newest server the jar supports. The pcxgg plugwright
             // fork runs the bots on 26.3-capable mineflayer / minecraft-protocol forks.
             spec.minecraftVersion.set('26.3')
+            spec.serverBuild.set(paperBuild)
+            spec.serverSha256.set(paperSha256)
             spec.acceptEula.set(true)
             spec.port.set(e2ePort)
             spec.rconPort.set(e2eRconPort)
-            spec.jvmArgs.set(e2eJvmArgs(e2ePort))
+            spec.jvmArgs.set(e2eJvmArgs(e2eLegacyBlock + 7))
             spec.writeFiles { files -> stageE2eFiles(files) }
             // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
             // and room for the load run's bots (e2eLoad).
@@ -393,11 +414,13 @@ plugwright {
         }
         envs.create('features', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
             spec.minecraftVersion.set('26.3')
+            spec.serverBuild.set(paperBuild)
+            spec.serverSha256.set(paperSha256)
             spec.includeInMatrix.set(false)
             spec.acceptEula.set(true)
             spec.port.set(featuresPort)
             spec.rconPort.set(featuresRconPort)
-            spec.jvmArgs.set(e2eJvmArgs(featuresPort))
+            spec.jvmArgs.set(e2eJvmArgs(e2eLegacyBlock + 17))
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
             // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
             // and room for the load run's bots (e2eLoad).
@@ -406,11 +429,13 @@ plugwright {
         }
         envs.create('hardcore', me.drownek.plugwright.local.LocalMode.INSTANCE) { spec ->
             spec.minecraftVersion.set('26.3')
+            spec.serverBuild.set(paperBuild)
+            spec.serverSha256.set(paperSha256)
             spec.includeInMatrix.set(false)
             spec.acceptEula.set(true)
             spec.port.set(hardcorePort)
             spec.rconPort.set(hardcoreRconPort)
-            spec.jvmArgs.set(e2eJvmArgs(hardcorePort))
+            spec.jvmArgs.set(e2eJvmArgs(e2eLegacyBlock + 17))
             spec.writeFiles { files ->
                 stageE2eFiles(files)
                 // plugwright adds its own keys (port, RCON, online-mode) and keeps this one.
@@ -430,7 +455,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(foliaPort)
             spec.rconPort.set(foliaRconPort)
-            spec.jvmArgs.set(e2eJvmArgs(foliaPort))
+            spec.jvmArgs.set(e2eJvmArgs(e2eLegacyBlock + 8))
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.folia', 'cache', 'libraries'])
             spec.writeFiles { files -> stageE2eFiles(files) }
             // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
@@ -447,7 +472,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(spigotPort)
             spec.rconPort.set(spigotRconPort)
-            spec.jvmArgs.set(e2eJvmArgs(spigotPort))
+            spec.jvmArgs.set(e2eJvmArgs(e2eLegacyBlock + 9))
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.spigot', 'cache', 'libraries',
                                            'bundler'])
             spec.writeFiles { files -> stageE2eFiles(files) }
@@ -465,7 +490,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(featuresFoliaPort)
             spec.rconPort.set(featuresFoliaRconPort)
-            spec.jvmArgs.set(e2eJvmArgs(featuresFoliaPort))
+            spec.jvmArgs.set(e2eJvmArgs(e2eLegacyBlock + 18))
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.folia', 'cache', 'libraries'])
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
             // PlugwrightKit (menu clicks as the player, inventory snapshots, tick-time samples),
@@ -482,7 +507,7 @@ plugwright {
             spec.acceptEula.set(true)
             spec.port.set(featuresSpigotPort)
             spec.rconPort.set(featuresSpigotRconPort)
-            spec.jvmArgs.set(e2eJvmArgs(featuresSpigotPort))
+            spec.jvmArgs.set(e2eJvmArgs(e2eLegacyBlock + 19))
             spec.cleanExcludePatterns.set(['server.jar', '.minecraft-version', '.spigot', 'cache', 'libraries',
                                            'bundler'])
             spec.writeFiles { files -> stageE2eFiles(files, e2eFeaturesConfig) }
@@ -640,9 +665,11 @@ plugwright.matrices { m ->
 
 // ------------------------------------------------------------------ the test-kit port block
 //
-// The environments above predate the port blocks and keep their ports. The version matrix and
-// the proxy environment use HardcoreBan's block of twenty from 25670 (-Pe2eBlock=<base> moves
-// them): +3/+13 the matrix, +4 Velocity, +14 its MariaDB, +5/+15 and +6/+16 its two backends.
+// The environments above use HardcoreBan's legacy block (25540). The version matrix and the
+// proxy environments use its test-kit block of twenty from 25670 (-Pe2eBlock=<base> moves them):
+//   +3/+13 the matrix (one row at a time)
+//   proxyVelocity:     +4 Velocity, +14 its MariaDB, +5/+15 lobby, +6/+16 hardcore,
+//                      +7/+17 hardcore2
 def e2eBlock = (findProperty('e2eBlock') ?: '25670') as int
 
 // ------------------------------------------------------------------ version matrix
@@ -673,8 +700,6 @@ def spigotBuiltSha256 = [
 def givenSha = { String name, String version ->
     findProperty(name)?.toString()?.trim()?.toLowerCase(Locale.ROOT) ?: spigotBuiltSha256[version]
 }
-def paperBuild = 273
-def paperSha256 = '2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364'
 def matrixTargets = [
     // [platform, version, build or given jar, SHA-256]
     ['paper', '1.21.1', 133, '39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9'],
@@ -727,7 +752,7 @@ plugwright.environments { envs ->
             spec.acceptEula.set(true)
             spec.port.set(e2eBlock + 3)
             spec.rconPort.set(e2eBlock + 13)
-            spec.jvmArgs.set(e2eJvmArgs(e2eBlock + 3))
+            spec.jvmArgs.set(e2eJvmArgs(noStandIn))
             spec.writeFiles { files -> stageE2eFiles(files) }
             spec.installKitHelper.set(true)
             spec.startTimeoutSeconds.set(300)
@@ -830,7 +855,7 @@ plugwright.environments { envs ->
             b.serverSha256.set(foliaSha256)
             b.port.set(e2eBlock + 6)
             b.rconPort.set(e2eBlock + 16)
-            b.jvmArgs.set(e2eJvmArgs(e2eBlock + 6))
+            b.jvmArgs.set(e2eJvmArgs(noStandIn))
             b.writeFiles { files -> hardcoreBackendFiles(files) }
         }
         spec.backend('hardcore2') { b ->
@@ -838,7 +863,7 @@ plugwright.environments { envs ->
             b.serverSha256.set(paperSha256)
             b.port.set(e2eBlock + 7)
             b.rconPort.set(e2eBlock + 17)
-            b.jvmArgs.set(e2eJvmArgs(e2eBlock + 7))
+            b.jvmArgs.set(e2eJvmArgs(noStandIn))
             b.writeFiles { files -> hardcoreBackendFiles(files) }
         }
     }
