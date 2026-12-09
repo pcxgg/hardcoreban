@@ -55,6 +55,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `hardcoreban.admin` includes `hardcoreban.revive.item`, as the README says ("all commands
   below"): a server that takes the item revive away from players no longer takes it from admins.
 
+### Tested
+- With the plugwright test kit, every test also failing on any server error that names
+  HardcoreBan: the core, feature and `hardcore=true` suites on Paper, Folia and Spigot 26.3, and
+  the admin menu (`/hcb gui` and each ban's menu) crawled and matched against a snapshot on all
+  three.
+- The GUI fuzzer on the admin menus on Paper, Folia and Spigot 26.3: every click a client can
+  send, 367 sequences each, no item gained, moved or put into a menu.
+- 25 bots for 2 minutes on Paper, Folia and Spigot 26.3 (TPS 20 throughout), and for 30 minutes on
+  Paper 26.3 (heap after GC flat).
+- The smoke suite (platform detection; a death ban, kick, refusal and unban) on Paper 1.21.1,
+  1.21.4, 1.21.11, 26.1.2, 26.2 and 26.3, Folia 1.21.4, 1.21.11, 26.1.2, 26.2 and 26.3, and Spigot
+  at the same versions as Paper.
+- A real Velocity 4.3.1 in front of a lobby and two hardcore servers (Paper and Folia 26.3) on one
+  MariaDB 10.11: the Velocity jar connects and refuses a banned player both hardcore servers until
+  the ban is lifted. `redirect-server` was not run on a real proxy.
+
 ### Migration
 - A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the
   original is kept as `config.v2-backup.yml` and every other line stays as it was.
