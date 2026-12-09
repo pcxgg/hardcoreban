@@ -731,3 +731,108 @@ tasks.register('e2eMatrix') {
     }
 }
 
+// ------------------------------------------------------------------ proxy environment
+//
+// ./gradlew :hardcoreban-backend:plugwrightTestProxy runs tests/on-demand/proxy.spec.ts against a
+// real Velocity (proxyVelocity) in front of three backends: a lobby (Paper) without HardcoreBan,
+// where bots land, and two hardcore servers with HardcoreBan on one shared MariaDB, hardcore
+// (Folia) and hardcore2 (Paper). The hardcore servers issue bans and write them; the Velocity jar
+// reads them from the same database and keeps banned players off both, as its config lists
+// them. The two hardcore servers start together on the empty database, as a network restart
+// starts them. Pinned by build and SHA-256 like the servers. Ports, from the block: Velocity +4,
+// MariaDB +14, lobby +5/+15, hardcore +6/+16, hardcore2 +7/+17; modern forwarding.
+// The MariaDB is a throwaway plugwright starts and stops itself (a fresh data directory under
+// the environment's generated directory, 127.0.0.1 only, by pid; never the machine's own).
+// -Pe2eProxyDbPort=<port> moves it. -Pe2eProxyDbExternal uses a MariaDB already listening on that
+// port instead (database, user and password "plugwright"; empty the database before each run).
+def velocityVersion = '4.3.1'
+def velocityBuild = 45
+def velocitySha256 = '0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75'
+def proxyDbPort = (findProperty('e2eProxyDbPort') ?: (e2eBlock + 14).toString()) as int
+def proxyDbExternal = project.hasProperty('e2eProxyDbExternal')
+// Replaces each key's text in a config, failing when one is gone from the bundled file.
+def replaced = { String text, Map<String, String> changes ->
+    def out = text
+    changes.each { from, to ->
+        if (!out.contains(from)) {
+            throw new GradleException("proxy e2e config: '${from}' is no longer in the bundled config.yml")
+        }
+        out = out.replaceFirst(java.util.regex.Pattern.quote(from), java.util.regex.Matcher.quoteReplacement(to))
+    }
+    out
+}
+def onMariaDb = { String typeLine ->
+    [(typeLine): 'type: "mysql"', 'host: "localhost"': 'host: "127.0.0.1"', 'port: 3306': "port: ${proxyDbPort}".toString(),
+     'database: "minecraft"': 'database: "plugwright"', 'username: "root"': 'username: "plugwright"',
+     'password: ""': 'password: "plugwright"']
+}
+def hardcoreBackendFiles = { files ->
+    stageE2eFiles(files)
+    files.file('plugins/HardcoreBan/config.yml', replaced(e2eConfig.get(), onMariaDb('type: "sqlite"')))
+}
+def proxyConfig = {
+    replaced(file('../hardcoreban-velocity/src/main/resources/config.yml').getText('UTF-8'),
+        onMariaDb('type: "none"') + ['  - "hardcore"\n': '  - "hardcore"\n  - "hardcore2"\n'])
+}
+evaluationDependsOn(':hardcoreban-velocity')
+def velocityJar = project(':hardcoreban-velocity').tasks.named('shadowJar')
+plugwright.environments { envs ->
+    envs.create('proxyVelocity', me.drownek.plugwright.local.ProxyMode.INSTANCE) { spec ->
+        spec.includeInMatrix.set(false)
+        spec.proxyType.set('velocity')
+        spec.proxyVersion.set(velocityVersion)
+        spec.proxyBuild.set(velocityBuild)
+        spec.proxySha256.set(velocitySha256)
+        spec.port.set(e2eBlock + 4)
+        spec.minecraftVersion.set('26.3')
+        spec.proxyPlugins.add(providers.provider { velocityJar.get().archiveFile.get().asFile })
+        // Velocity's data folder is named after the plugin id.
+        spec.proxyFiles { files -> files.file('plugins/hardcoreban-velocity/config.yml', proxyConfig()) }
+        if (!proxyDbExternal) {
+            spec.database { db -> db.mariadb(); db.port.set(proxyDbPort) }
+        }
+        // Where bots land: no HardcoreBan, so a banned player can wait here.
+        spec.backend('lobby') { b ->
+            b.serverBuild.set(paperBuild)
+            b.serverSha256.set(paperSha256)
+            b.port.set(e2eBlock + 5)
+            b.rconPort.set(e2eBlock + 15)
+            b.jvmArgs.set(['-Xmx2G'])
+            b.installPlugin.set(false)
+            b.installKitHelper.set(true)
+            b.maxPlayers.set(40)
+            b.writeFiles { files -> files.file('plugins/bStats/config.yml', 'enabled: false\n') }
+        }
+        spec.backend('hardcore') { b ->
+            b.platform.set('folia')
+            b.serverBuild.set(foliaBuild)
+            b.serverSha256.set(foliaSha256)
+            b.port.set(e2eBlock + 6)
+            b.rconPort.set(e2eBlock + 16)
+            b.jvmArgs.set(e2eJvmArgs(e2eBlock + 6))
+            b.writeFiles { files -> hardcoreBackendFiles(files) }
+        }
+        spec.backend('hardcore2') { b ->
+            b.serverBuild.set(paperBuild)
+            b.serverSha256.set(paperSha256)
+            b.port.set(e2eBlock + 7)
+            b.rconPort.set(e2eBlock + 17)
+            b.jvmArgs.set(e2eJvmArgs(e2eBlock + 7))
+            b.writeFiles { files -> hardcoreBackendFiles(files) }
+        }
+    }
+}
+tasks.matching { it.name.startsWith('plugwrightProvisionProxy') }.configureEach {
+    dependsOn velocityJar
+}
+plugwright.matrices { m ->
+    m.register('proxy') { matrix ->
+        matrix.environments.addAll('proxyVelocity')
+        matrix.testFiles.set('proxy')
+    }
+}
+tasks.register('plugwrightTestProxy') {
+    group = 'verification'
+    description = 'The proxy specs against a real Velocity in front of a Paper and a Folia backend'
+    dependsOn 'plugwrightMatrixProxy'
+}
