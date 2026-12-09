@@ -1,10 +1,24 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
+// The test kit (the plugwright Gradle plugin 3.2.0-pcx.1, end-to-end tests on real servers; see
+// the plugwright block at the end) comes from a private repository, built into mavenLocal. A
+// build without it (CI on a pull request from a fork, where the key to that repository is not
+// available) passes -PtestKit=false: the jars and every unit test still build, and the e2e tasks
+// do not exist.
+buildscript {
+    if (findProperty('testKit')?.toString() != 'false') {
+        repositories {
+            mavenLocal()
+        }
+        dependencies {
+            classpath "io.github.drownek.plugwright:io.github.drownek.plugwright.gradle.plugin:${libs.versions.plugwright.get()}"
+        }
+    }
+}
+
 plugins {
     id 'java'
     alias(libs.plugins.shadow)
-    // End-to-end tests on a real Paper 26.3 server; see the plugwright block at the end.
-    alias(libs.plugins.plugwright)
     // The shared unit-test kit (src/testFixtures): contracts and helpers the tests extend. Test-only.
     id 'java-test-fixtures'
 }
@@ -211,6 +225,13 @@ rootProject.verifyShadedJar(project, [
 
 // ------------------------------------------------------------------ end-to-end tests
 //
+// Everything below needs the test kit; without it (-PtestKit=false) the build ends here.
+if (findProperty('testKit')?.toString() == 'false') {
+    logger.lifecycle('HardcoreBan: -PtestKit=false, so the end-to-end tasks are left out')
+    return
+}
+apply plugin: 'io.github.drownek.plugwright'
+
 // plugwright boots a real Paper 26.3 server with the shaded jar and drives it with mineflayer
 // bots. Specs live in src/test/e2e/tests; run them with
 //   ./gradlew :hardcoreban-backend:plugwrightTest
