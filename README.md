@@ -346,23 +346,53 @@ The build uses pcxgg forks of MockBukkit and plugwright for Minecraft 26.3, whic
 published. CI builds them with `.github/actions/bootstrap-forks`; locally, publish them to
 `~/.m2` the same way.
 
-End-to-end tests boot a real server and drive it with bots. They need a plugwright checkout next
-to this repository (`../plugwright`):
+End-to-end tests boot a real server and drive it with bots (plugwright, with its test kit). They
+need a plugwright checkout next to this repository (`../plugwright`). Every environment runs an
+error watcher: an ERROR line or stack trace that names HardcoreBan fails the test that was
+running.
 
 ```bash
-./gradlew :hardcoreban-backend:plugwrightTest          # Paper 26.3, core specs
-./gradlew :hardcoreban-backend:plugwrightTestFeatures  # Paper 26.3 with lives and combat log on
-./gradlew :hardcoreban-backend:plugwrightTestHardcore  # Paper 26.3 with hardcore=true in server.properties
-./gradlew :hardcoreban-backend:plugwrightTestFolia     # Folia 26.3 build 30, core specs
+./gradlew :hardcoreban-backend:plugwrightTest          # Paper 26.3: core specs, smoke, the menu map
+./gradlew :hardcoreban-backend:plugwrightTestFolia     # the same on Folia 26.3 build 30
 ./gradlew :hardcoreban-backend:plugwrightTestSpigot -PspigotJar=/path/to/spigot-26.3.jar
+./gradlew :hardcoreban-backend:plugwrightTestFeatures  # Paper 26.3 with lives and combat log on
 ./gradlew :hardcoreban-backend:plugwrightTestFeaturesFolia   # the feature specs on Folia 26.3
 ./gradlew :hardcoreban-backend:plugwrightTestFeaturesSpigot  # the feature specs on Spigot 26.3
+./gradlew :hardcoreban-backend:plugwrightTestHardcore  # Paper 26.3 with hardcore=true in server.properties
 ```
+
+What they cover: a death in the hardcore world (and its Nether) bans, kicks and refuses the
+player until the ban ends or an admin lifts it; admin bans; `hardcoreban.bypass`; staff in
+spectator mode; lives, revive, spectator mode, combat logging and the displays (features); the
+vanilla `hardcore=true` death screen (hardcore); the PCX service commands against a local
+stand-in; and the admin menu (`/hcb gui`), crawled and compared with
+`src/test/e2e/snapshots/menus.menu.json`.
+
+Suites that run only when asked:
+
+```bash
+./gradlew :hardcoreban-backend:e2eFuzz     # GUI fuzzer on /hcb gui and each ban's menu (Paper, Folia, Spigot)
+./gradlew :hardcoreban-backend:e2eLoad     # 25 bots for 2 minutes (Paper, Folia, Spigot)
+./gradlew :hardcoreban-backend:e2eSoak     # the same for 30 minutes, heap trend after GC
+./gradlew :hardcoreban-backend:e2eMatrix -Pe2eJava21Home=/path/to/jdk-21   # smoke suite on every supported version
+./gradlew :hardcoreban-backend:plugwrightTestProxy   # Velocity, a lobby and two hardcore servers on one MariaDB
+```
+
+The fuzzer tries every click a client can send on every slot of the menus and fails on any item
+gained, moved or put into a menu. The load and soak runs use the player commands `/hcb stats`,
+`/hcb top` and `/hcb help` and fail on tick rate, tick time, a disconnect or a bot death. The
+matrix runs Paper 1.21.1, 1.21.4, 1.21.11, 26.1.2, 26.2 and 26.3, Folia 1.21.4 to 26.3, and
+Spigot at the same versions for the jars given (`-Pspigot1211Jar`, `-Pspigot1214Jar`,
+`-Pspigot12111Jar`, `-Pspigot2612Jar`, `-Pspigot262Jar`, `-PspigotJar`). The proxy suite checks
+that the Velocity jar reads the backends' bans from MariaDB and refuses a banned player both
+hardcore servers until the ban is lifted; it needs MariaDB installed (it starts a throwaway one).
+The steps before a release are in [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
 Without `-PspigotJar` the Spigot tasks build Spigot build 4665 with BuildTools build 201 once
 (needs git and network). The Folia jar and BuildTools are pinned to those builds and checked
 against their SHA-256. `-PtestFiles=<spec>` picks a single spec; ports are set with `-Pe2ePort`, `-Pe2eFoliaPort`,
-`-Pe2eSpigotPort`, `-Pe2eHardcorePort`, `-Pe2eFeaturesFoliaPort`, `-Pe2eFeaturesSpigotPort` and the matching `...RconPort` properties. The e2e
+`-Pe2eSpigotPort`, `-Pe2eHardcorePort`, `-Pe2eFeaturesFoliaPort`, `-Pe2eFeaturesSpigotPort` and the matching `...RconPort` properties,
+and the matrix and proxy ports with `-Pe2eBlock` (default 25670). The e2e
 servers never contact `api.pcx.sh`: their PCX service client points at the server's own port plus
 3000, where the `pcx-service` spec runs a stand-in while it tests the service commands. CI runs the unit tests only, not the
 e2e suites.
