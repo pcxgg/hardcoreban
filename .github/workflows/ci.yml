@@ -1,9 +1,11 @@
-# pcxgg forks: the Gradle build resolves the plugwright Gradle plugin 3.1.0-pcx.1 and MockBukkit
-# mockbukkit-v26.3:4.118.0-pcx.1 from mavenLocal (neither is published), so every job runs
-# .github/actions/bootstrap-forks, which builds both before the first Gradle step.
+# pcxgg forks: the Gradle build resolves MockBukkit mockbukkit-v26.3:4.118.0-pcx.1 and the plugwright
+# test kit's Gradle plugin 3.2.0-pcx.1 from mavenLocal (neither is published), so every job runs
+# .github/actions/bootstrap-forks before the first Gradle step. The test kit lives in the private
+# repository pcxgg/plugwright-kit and is cloned with the read-only deploy key in the secret
+# PLUGWRIGHT_KIT_KEY; a run without it builds with -PtestKit=false.
 #
-# The plugwright e2e suite (./gradlew :hardcoreban-backend:plugwrightTest) is not run here: it
-# needs the plugwright runner checked out next to this repository and boots a Paper server.
+# The plugwright e2e suites (./gradlew :hardcoreban-backend:plugwrightTest and the others) are not
+# run here: they need the plugwright runner checked out next to this repository and boot servers.
 #
 # Every action is pinned to a full commit SHA with its version in a comment; Dependabot keeps
 # both up to date.
@@ -36,13 +38,29 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      # The test kit (plugwright 3.2.0-pcx.1) is private: the deploy key lets the action build it.
+      # Runs without the secret (pull requests from forks, Dependabot) skip it with a notice and
+      # build with -PtestKit=false: both jars and every unit test, no e2e tasks.
       - name: Bootstrap pcxgg forks
+        id: forks
         uses: ./.github/actions/bootstrap-forks
+        with:
+          plugwright-kit-key: ${{ secrets.PLUGWRIGHT_KIT_KEY }}
+
+      - name: Gradle arguments
+        env:
+          TEST_KIT: ${{ steps.forks.outputs.test-kit }}
+        run: |
+          if [ "$TEST_KIT" = "true" ]; then
+            echo "GRADLE_KIT_ARGS=" >> "$GITHUB_ENV"
+          else
+            echo "GRADLE_KIT_ARGS=-PtestKit=false" >> "$GITHUB_ENV"
+          fi
 
       # `build` runs every module's JUnit suite (common, backend on MockBukkit 26.3, Velocity)
       # and produces the shaded jars the release workflow ships.
       - name: Build and test
-        run: ./gradlew build
+        run: ./gradlew build $GRADLE_KIT_ARGS
 
       - name: Upload jars
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
