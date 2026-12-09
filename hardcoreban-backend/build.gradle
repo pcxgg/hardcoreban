@@ -670,6 +670,9 @@ plugwright.matrices { m ->
 //   +3/+13 the matrix (one row at a time)
 //   proxyVelocity:     +4 Velocity, +14 its MariaDB, +5/+15 lobby, +6/+16 hardcore,
 //                      +7/+17 hardcore2
+//   proxyVelocity1214: +0 Velocity, +10 its MariaDB, +1/+11 hardcore, +2/+12 lobby,
+//                      +8/+18 hardcore2
+//   +9/+19 free
 def e2eBlock = (findProperty('e2eBlock') ?: '25670') as int
 
 // ------------------------------------------------------------------ version matrix
@@ -777,24 +780,34 @@ tasks.register('e2eMatrix') {
     }
 }
 
-// ------------------------------------------------------------------ proxy environment
+// ------------------------------------------------------------------ proxy environments
 //
-// ./gradlew :hardcoreban-backend:plugwrightTestProxy runs tests/on-demand/proxy.spec.ts against a
-// real Velocity (proxyVelocity) in front of three backends: a lobby (Paper) without HardcoreBan,
-// where bots land, and two hardcore servers with HardcoreBan on one shared MariaDB, hardcore
-// (Folia) and hardcore2 (Paper). The hardcore servers issue bans and write them; the Velocity jar
-// reads them from the same database and keeps banned players off both, as its config lists
-// them. The two hardcore servers start together on the empty database, as a network restart
-// starts them. Pinned by build and SHA-256 like the servers. Ports, from the block: Velocity +4,
-// MariaDB +14, lobby +5/+15, hardcore +6/+16, hardcore2 +7/+17; modern forwarding.
-// The MariaDB is a throwaway plugwright starts and stops itself (a fresh data directory under
+// ./gradlew :hardcoreban-backend:plugwrightTestProxy runs the proxy specs (tests/on-demand/proxy*.spec.ts)
+// against two real Velocity networks, one after another. In each, hardcore servers with
+// HardcoreBan share one MariaDB and issue and write the bans; the Velocity jar reads them from the
+// same database and keeps banned players off the hardcore servers its config lists. The hardcore
+// servers start together on the empty database, as a network restart starts them. Everything is
+// pinned by build and SHA-256 like the servers.
+//   proxyVelocity      Velocity with modern forwarding in front of a lobby (Paper 26.3) without
+//                      HardcoreBan, where bots land, and hardcore (Folia 26.3) and hardcore2
+//                      (Paper 26.3). Banned players are refused (no redirect-server).
+//   proxyVelocity1214  Velocity with legacy forwarding (Spigot understands no other), bots on
+//                      1.21.4, in front of hardcore (Spigot 1.21.4), where bots land, a lobby
+//                      (Paper 1.21.4) without HardcoreBan and hardcore2 (Paper 1.21.4), with
+//                      redirect-server: "lobby". Needs -Pe2eJava21Home=<JDK 21> and
+//                      -Pspigot1214Jar=<Spigot 1.21.4 jar> (pinned like the matrix's Spigot row);
+//                      left out with a warning without them.
+// Ports: see the test-kit port block above.
+// Each MariaDB is a throwaway plugwright starts and stops itself (a fresh data directory under
 // the environment's generated directory, 127.0.0.1 only, by pid; never the machine's own).
-// -Pe2eProxyDbPort=<port> moves it. -Pe2eProxyDbExternal uses a MariaDB already listening on that
-// port instead (database, user and password "plugwright"; empty the database before each run).
+// -Pe2eProxyDbPort=<port> and -Pe2eProxy1214DbPort=<port> move them. -Pe2eProxyDbExternal uses a
+// MariaDB already listening on that port instead (database, user and password "plugwright";
+// empty the database before each run).
 def velocityVersion = '4.3.1'
 def velocityBuild = 45
 def velocitySha256 = '0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75'
 def proxyDbPort = (findProperty('e2eProxyDbPort') ?: (e2eBlock + 14).toString()) as int
+def proxy1214DbPort = (findProperty('e2eProxy1214DbPort') ?: (e2eBlock + 10).toString()) as int
 def proxyDbExternal = project.hasProperty('e2eProxyDbExternal')
 // Replaces each key's text in a config, failing when one is gone from the bundled file.
 def replaced = { String text, Map<String, String> changes ->
@@ -807,21 +820,23 @@ def replaced = { String text, Map<String, String> changes ->
     }
     out
 }
-def onMariaDb = { String typeLine ->
-    [(typeLine): 'type: "mysql"', 'host: "localhost"': 'host: "127.0.0.1"', 'port: 3306': "port: ${proxyDbPort}".toString(),
+def onMariaDb = { String typeLine, int dbPort ->
+    [(typeLine): 'type: "mysql"', 'host: "localhost"': 'host: "127.0.0.1"', 'port: 3306': "port: ${dbPort}".toString(),
      'database: "minecraft"': 'database: "plugwright"', 'username: "root"': 'username: "plugwright"',
      'password: ""': 'password: "plugwright"']
 }
-def hardcoreBackendFiles = { files ->
+def hardcoreBackendFiles = { files, int dbPort ->
     stageE2eFiles(files)
-    files.file('plugins/HardcoreBan/config.yml', replaced(e2eConfig.get(), onMariaDb('type: "sqlite"')))
+    files.file('plugins/HardcoreBan/config.yml', replaced(e2eConfig.get(), onMariaDb('type: "sqlite"', dbPort)))
 }
-def proxyConfig = {
+def proxyConfig = { int dbPort, Map<String, String> more = [:] ->
     replaced(file('../hardcoreban-velocity/src/main/resources/config.yml').getText('UTF-8'),
-        onMariaDb('type: "none"') + ['  - "hardcore"\n': '  - "hardcore"\n  - "hardcore2"\n'])
+        onMariaDb('type: "none"', dbPort) + ['  - "hardcore"\n': '  - "hardcore"\n  - "hardcore2"\n'] + more)
 }
 evaluationDependsOn(':hardcoreban-velocity')
 def velocityJar = project(':hardcoreban-velocity').tasks.named('shadowJar')
+def proxyNames = ['proxyVelocity']
+def proxyLeftOut = []
 plugwright.environments { envs ->
     envs.create('proxyVelocity', me.drownek.plugwright.local.ProxyMode.INSTANCE) { spec ->
         spec.includeInMatrix.set(false)
@@ -833,7 +848,7 @@ plugwright.environments { envs ->
         spec.minecraftVersion.set('26.3')
         spec.proxyPlugins.add(providers.provider { velocityJar.get().archiveFile.get().asFile })
         // Velocity's data folder is named after the plugin id.
-        spec.proxyFiles { files -> files.file('plugins/hardcoreban-velocity/config.yml', proxyConfig()) }
+        spec.proxyFiles { files -> files.file('plugins/hardcoreban-velocity/config.yml', proxyConfig(proxyDbPort)) }
         if (!proxyDbExternal) {
             spec.database { db -> db.mariadb(); db.port.set(proxyDbPort) }
         }
@@ -856,7 +871,7 @@ plugwright.environments { envs ->
             b.port.set(e2eBlock + 6)
             b.rconPort.set(e2eBlock + 16)
             b.jvmArgs.set(e2eJvmArgs(noStandIn))
-            b.writeFiles { files -> hardcoreBackendFiles(files) }
+            b.writeFiles { files -> hardcoreBackendFiles(files, proxyDbPort) }
         }
         spec.backend('hardcore2') { b ->
             b.serverBuild.set(paperBuild)
@@ -864,7 +879,71 @@ plugwright.environments { envs ->
             b.port.set(e2eBlock + 7)
             b.rconPort.set(e2eBlock + 17)
             b.jvmArgs.set(e2eJvmArgs(noStandIn))
-            b.writeFiles { files -> hardcoreBackendFiles(files) }
+            b.writeFiles { files -> hardcoreBackendFiles(files, proxyDbPort) }
+        }
+    }
+
+    def paper1214 = matrixTargets.find { it[0] == 'paper' && it[1] == '1.21.4' }
+    def spigot1214 = matrixTargets.find { it[0] == 'spigot' && it[1] == '1.21.4' }
+    if (java21Home == null) {
+        proxyLeftOut << 'proxyVelocity1214 (pass -Pe2eJava21Home=<JDK 21>)'
+    } else if (spigot1214[2] == null) {
+        proxyLeftOut << 'proxyVelocity1214 (pass -Pspigot1214Jar=<Spigot 1.21.4 jar>)'
+    } else {
+        proxyNames << 'proxyVelocity1214'
+        envs.create('proxyVelocity1214', me.drownek.plugwright.local.ProxyMode.INSTANCE) { spec ->
+            spec.includeInMatrix.set(false)
+            spec.proxyType.set('velocity')
+            spec.proxyVersion.set(velocityVersion)
+            spec.proxyBuild.set(velocityBuild)
+            spec.proxySha256.set(velocitySha256)
+            // Spigot only understands legacy (BungeeCord) forwarding.
+            spec.forwarding.set('legacy')
+            spec.port.set(e2eBlock)
+            spec.minecraftVersion.set('1.21.4')
+            spec.proxyPlugins.add(providers.provider { velocityJar.get().archiveFile.get().asFile })
+            spec.proxyFiles { files ->
+                files.file('plugins/hardcoreban-velocity/config.yml',
+                    proxyConfig(proxy1214DbPort, ['redirect-server: ""': 'redirect-server: "lobby"']))
+            }
+            if (!proxyDbExternal) {
+                spec.database { db -> db.mariadb(); db.port.set(proxy1214DbPort) }
+            }
+            // First in the try order, so a joining player is sent here, and a banned one is
+            // redirected to the lobby instead.
+            spec.backend('hardcore') { b ->
+                b.platform.set('spigot')
+                b.serverJar.set(new File(spigot1214[2].toString()))
+                if (spigot1214[3] != null) {
+                    b.serverSha256.set(spigot1214[3].toString())
+                }
+                b.javaHome.set(new File(java21Home))
+                b.port.set(e2eBlock + 1)
+                b.rconPort.set(e2eBlock + 11)
+                b.jvmArgs.set(e2eJvmArgs(noStandIn))
+                b.writeFiles { files -> hardcoreBackendFiles(files, proxy1214DbPort) }
+            }
+            // No HardcoreBan: the redirect-server.
+            spec.backend('lobby') { b ->
+                b.serverBuild.set(paper1214[2] as int)
+                b.serverSha256.set(paper1214[3].toString())
+                b.javaHome.set(new File(java21Home))
+                b.port.set(e2eBlock + 2)
+                b.rconPort.set(e2eBlock + 12)
+                b.jvmArgs.set(['-Xmx2G'])
+                b.installPlugin.set(false)
+                b.installKitHelper.set(true)
+                b.writeFiles { files -> files.file('plugins/bStats/config.yml', 'enabled: false\n') }
+            }
+            spec.backend('hardcore2') { b ->
+                b.serverBuild.set(paper1214[2] as int)
+                b.serverSha256.set(paper1214[3].toString())
+                b.javaHome.set(new File(java21Home))
+                b.port.set(e2eBlock + 8)
+                b.rconPort.set(e2eBlock + 18)
+                b.jvmArgs.set(e2eJvmArgs(noStandIn))
+                b.writeFiles { files -> hardcoreBackendFiles(files, proxy1214DbPort) }
+            }
         }
     }
 }
@@ -873,12 +952,18 @@ tasks.matching { it.name.startsWith('plugwrightProvisionProxy') }.configureEach 
 }
 plugwright.matrices { m ->
     m.register('proxy') { matrix ->
-        matrix.environments.addAll('proxyVelocity')
+        matrix.environments.addAll(proxyNames)
         matrix.testFiles.set('proxy')
     }
 }
 tasks.register('plugwrightTestProxy') {
     group = 'verification'
-    description = 'The proxy specs against a real Velocity in front of a Paper and a Folia backend'
+    description = 'The proxy specs against real Velocity networks (Paper, Folia, Spigot and 1.21.4 backends)'
     dependsOn 'plugwrightMatrixProxy'
+    def missing = proxyLeftOut
+    doFirst {
+        if (!missing.isEmpty()) {
+            logger.warn("plugwrightTestProxy: left out ${missing.join(', ')}")
+        }
+    }
 }
