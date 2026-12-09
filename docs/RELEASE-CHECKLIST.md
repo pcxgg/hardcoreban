@@ -26,16 +26,17 @@ release, and note anything you skipped in the release notes. Task names are unde
       `-Pspigot1214Jar`, `-Pspigot12111Jar`, `-Pspigot2612Jar`, `-Pspigot262Jar`, `-PspigotJar`):
       the smoke suite passes on every row, Paper 1.21.1 to 26.3, Folia 1.21.4 to 26.3, Spigot
       1.21.1 to 26.3. A row left out is a version this release does not claim to have tested.
-- [ ] `plugwrightTestProxy`: a real Velocity in front of a lobby and two hardcore servers on one
-      MariaDB; the Velocity jar connects and refuses a banned player both hardcore servers.
+- [ ] `plugwrightTestProxy -Pe2eJava21Home=<JDK 21> -Pspigot1214Jar=<Spigot 1.21.4 jar>`, with
+      the MariaDB the kit starts (not `-Pe2eProxyDbExternal`): `proxyVelocity` (modern forwarding,
+      Paper and Folia 26.3) refuses a banned player both hardcore servers; `proxyVelocity1214`
+      (legacy forwarding, Spigot and Paper 1.21.4, `redirect-server: "lobby"`) sends a banned
+      player who joins to the lobby with the redirected message. Both networks must run; the
+      task warns when it leaves one out.
 - [ ] Before a major release, or after a change to the cache or the storage thread: `e2eSoak` on
       Paper (`-Pplugwright.env=local`), 30 minutes, heap trend flat.
 
 ## By hand
 
-- [ ] **Velocity `redirect-server`.** The proxy suite checks refusal only: with `redirect-server`
-      set to a lobby, a banned player sent to a hardcore server lands on the lobby with the
-      redirected message.
 - [ ] **PlaceholderAPI.** With PlaceholderAPI installed, the placeholders answer, and the plugin
       starts cleanly without it too.
 - [ ] **Floodgate.** A Bedrock player through Geyser and Floodgate is banned and refused like a
@@ -46,7 +47,9 @@ release, and note anything you skipped in the release notes. Task names are unde
       when there is nothing to say; `/hcb changelog`, `/hcb language download <code>` and
       `/hcb report` (only `confirm` sends) work against api.pcx.sh. With `service.enabled: false`
       nothing reaches the service. (The e2e servers only ever reach a local stand-in.)
-- [ ] **GitHub.** The CI workflow and the bootstrap-forks action go green on the release commit.
+- [ ] **GitHub.** The CI workflow and the bootstrap-forks action go green on the release commit:
+      `build` (with the test kit, cloned with the `PLUGWRIGHT_KIT_KEY` deploy key) and
+      `build-without-test-kit`. A "Test kit skipped" notice on `build` means the secret is missing.
 
 ## Publishing
 

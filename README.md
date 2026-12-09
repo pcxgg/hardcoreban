@@ -375,7 +375,8 @@ Suites that run only when asked:
 ./gradlew :hardcoreban-backend:e2eLoad     # 25 bots for 2 minutes (Paper, Folia, Spigot)
 ./gradlew :hardcoreban-backend:e2eSoak     # the same for 30 minutes, heap trend after GC
 ./gradlew :hardcoreban-backend:e2eMatrix -Pe2eJava21Home=/path/to/jdk-21   # smoke suite on every supported version
-./gradlew :hardcoreban-backend:plugwrightTestProxy   # Velocity, a lobby and two hardcore servers on one MariaDB
+./gradlew :hardcoreban-backend:plugwrightTestProxy -Pe2eJava21Home=/path/to/jdk-21 -Pspigot1214Jar=/path/to/spigot-1.21.4.jar
+    # two Velocity networks, each with a lobby and two hardcore servers on one MariaDB
 ```
 
 The fuzzer tries every click a client can send on every slot of the menus and fails on any item
@@ -384,18 +385,25 @@ gained, moved or put into a menu. The load and soak runs use the player commands
 matrix runs Paper 1.21.1, 1.21.4, 1.21.11, 26.1.2, 26.2 and 26.3, Folia 1.21.4 to 26.3, and
 Spigot at the same versions for the jars given (`-Pspigot1211Jar`, `-Pspigot1214Jar`,
 `-Pspigot12111Jar`, `-Pspigot2612Jar`, `-Pspigot262Jar`, `-PspigotJar`). The proxy suite checks
-that the Velocity jar reads the backends' bans from MariaDB and refuses a banned player both
-hardcore servers until the ban is lifted; it needs MariaDB installed (it starts a throwaway one).
+that the Velocity jar reads the backends' bans from MariaDB and keeps a banned player off the
+hardcore servers until the ban is lifted: refused, on Velocity with modern forwarding in front of
+Paper and Folia 26.3; sent to the lobby (`redirect-server`), on Velocity with legacy forwarding in
+front of Spigot and Paper 1.21.4 (left out without the JDK 21 and the Spigot 1.21.4 jar). It needs
+MariaDB installed (it starts a throwaway one per network).
 The steps before a release are in [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
 Without `-PspigotJar` the Spigot tasks build Spigot build 4665 with BuildTools build 201 once
 (needs git and network). The Folia jar and BuildTools are pinned to those builds and checked
-against their SHA-256. `-PtestFiles=<spec>` picks a single spec; ports are set with `-Pe2ePort`, `-Pe2eFoliaPort`,
-`-Pe2eSpigotPort`, `-Pe2eHardcorePort`, `-Pe2eFeaturesFoliaPort`, `-Pe2eFeaturesSpigotPort` and the matching `...RconPort` properties,
-and the matrix and proxy ports with `-Pe2eBlock` (default 25670). The e2e
-servers never contact `api.pcx.sh`: their PCX service client points at the server's own port plus
-3000, where the `pcx-service` spec runs a stand-in while it tests the service commands. CI runs the unit tests only, not the
-e2e suites.
+against their SHA-256, and so is Paper 26.3 (build 273). `-PtestFiles=<spec>` picks a single spec.
+The suites keep to HardcoreBan's two port blocks: the servers above to 25540-25559
+(`-Pe2eLegacyBlock=<base>` moves them; one port with `-Pe2ePort`, `-Pe2eFoliaPort`,
+`-Pe2eSpigotPort`, `-Pe2eFeaturesPort`, `-Pe2eFeaturesFoliaPort`, `-Pe2eFeaturesSpigotPort`,
+`-Pe2eHardcorePort` and the matching `...RconPort` properties), the matrix and the proxies to
+25670-25689 (`-Pe2eBlock=<base>`). The e2e servers never contact `api.pcx.sh`: their PCX service
+client points at a port of the block where the `pcx-service` spec runs a stand-in while it tests
+the service commands. CI runs the unit tests only, not the e2e suites; the test kit's Gradle
+plugin comes from a private repository, and a build without it takes `-PtestKit=false` (both jars
+and every unit test, no e2e tasks).
 
 ## Support
 

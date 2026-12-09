@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two servers upgrading the same 1.1.x MySQL/MariaDB database at once no longer both import the
   1.1.x bans (one stopped with "Cannot prepare the database: Failed to read auto-increment value
   from storage engine"): the second waits for the first and finds the import done.
+- Two servers upgrading the same 1.1.x SQLite file at once no longer both log "Database schema
+  migrated from version 1 to 2: imported ... ban(s) from 1.1.x": the one that finds the upgrade
+  done by the other reports nothing. (The bans were imported once either way.)
 - A new player reaching two servers on one shared database at the same moment no longer logs
   "Could not save player data ... Deadlock found" and leaves the change waiting ten seconds for a
   retry: the save is run again at once.
@@ -69,7 +72,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at the same versions as Paper.
 - A real Velocity 4.3.1 in front of a lobby and two hardcore servers (Paper and Folia 26.3) on one
   MariaDB 10.11: the Velocity jar connects and refuses a banned player both hardcore servers until
-  the ban is lifted. `redirect-server` was not run on a real proxy.
+  the ban is lifted.
+- A real Velocity 4.3.1 with legacy forwarding in front of Spigot 1.21.4, a Paper 1.21.4 lobby and
+  Paper 1.21.4, on one MariaDB 10.11, with `redirect-server: "lobby"`: a banned player who joins is
+  sent to the lobby with the time left, refused both hardcore servers from there, and let through
+  once the ban is lifted on the Spigot server.
 
 ### Migration
 - A 2.0.0 `config.yml` gains the `service` section on first start (`config-version` 3); the
