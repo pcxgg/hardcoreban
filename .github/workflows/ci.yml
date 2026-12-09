@@ -71,3 +71,37 @@ jobs:
             hardcoreban-velocity/build/libs/HardcoreBan-Velocity-*.jar
             !**/*-plain.jar
           retention-days: 7
+
+  # What a pull request from a fork or Dependabot gets, where PLUGWRIGHT_KIT_KEY is empty: the
+  # test kit is skipped and the build, with every unit test, must still pass without it.
+  build-without-test-kit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Bootstrap pcxgg forks (no key)
+        id: forks
+        uses: ./.github/actions/bootstrap-forks
+
+      - name: The test kit was skipped
+        env:
+          TEST_KIT: ${{ steps.forks.outputs.test-kit }}
+        run: |
+          if [ "$TEST_KIT" != "false" ]; then
+            echo "bootstrap-forks installed the test kit without a key (test-kit=$TEST_KIT)" >&2
+            exit 1
+          fi
+
+      - name: Build and test without the test kit
+        run: ./gradlew build -PtestKit=false
