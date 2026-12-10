@@ -390,6 +390,23 @@ hardcore servers until the ban is lifted: refused, on Velocity with modern forwa
 Paper and Folia 26.3; sent to the lobby (`redirect-server`), on Velocity with legacy forwarding in
 front of Spigot and Paper 1.21.4 (left out without the JDK 21 and the Spigot 1.21.4 jar). It needs
 MariaDB installed (it starts a throwaway one per network).
+
+The bots are not the real game client, so two more tasks drive the real Minecraft 26.3 client
+through the PCX screenshot kit (a checkout next to this repository, `../screenshot-kit`, or
+`-PscreenshotKit=<dir>`), in a hidden display against a local Paper 26.3 server with this build's
+jar. They need no test kit, run locally and before a release, never in CI:
+
+```bash
+./gradlew :hardcoreban-backend:e2eClientSmoke    # every menu and HUD element opens, no kick, no client or server error
+./gradlew :hardcoreban-backend:e2eClientVisual   # every picture the same as the approved one
+./gradlew :hardcoreban-backend:e2eClientVisual -PclientUpdate   # approve new pictures after a wanted change
+```
+
+The shot lists and their sample data are in `hardcoreban-backend/src/test/e2e/client`, the
+approved pictures (real client screenshots, cropped) in `src/test/e2e/client-snapshots`, and the
+reports in `build/reports/real-client/`. They use port 25673 and display `:98`
+(`-Pe2eClientPort`, `-Pe2eClientDisplay=:<n>`).
+
 The steps before a release are in [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
 Without `-PspigotJar` the Spigot tasks build Spigot build 4665 with BuildTools build 201 once

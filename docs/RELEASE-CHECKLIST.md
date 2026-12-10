@@ -32,6 +32,15 @@ release, and note anything you skipped in the release notes. Task names are unde
       (legacy forwarding, Spigot and Paper 1.21.4, `redirect-server: "lobby"`) sends a banned
       player who joins to the lobby with the redirected message. Both networks must run; the
       task warns when it leaves one out.
+- [ ] The real-client tests pass (the real Minecraft 26.3 client through the screenshot kit,
+      checked out next to this repository as `../screenshot-kit` or given with
+      `-PscreenshotKit=<dir>`; local only, never in CI): `e2eClientSmoke` opens every menu of
+      `src/test/e2e/client/menus.json`, `hud.json` and the crawler's map with no kick and no
+      client or server error, and `e2eClientVisual` finds every picture the same as its approved
+      image in `src/test/e2e/client-snapshots/`. After an intended change, read
+      `build/reports/real-client/visual/*/visual/visual-report.md` and each `diff.png`, approve
+      with `e2eClientVisual -PclientUpdate` and commit the images with the change. A display
+      other than `:98` with `-Pe2eClientDisplay=:<n>`.
 - [ ] Before a major release, or after a change to the cache or the storage thread: `e2eSoak` on
       Paper (`-Pplugwright.env=local`), 30 minutes, heap trend flat.
 
