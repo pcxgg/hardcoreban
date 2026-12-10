@@ -29,7 +29,7 @@
           ],
           "leadsTo": {
             "kind": "menu",
-            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9"
+            "menu": "ban-of-b15169eb"
           }
         },
         {
@@ -46,7 +46,7 @@
           ],
           "leadsTo": {
             "kind": "menu",
-            "menu": "ban-of-7cb95a20-8b4d-3f5b-86f3-9d03c29fd762"
+            "menu": "ban-of-7cb95a20"
           }
         },
         {
@@ -62,8 +62,8 @@
       ]
     },
     {
-      "id": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
-      "title": "Ban of b15169eb-6d28-3699-8cec-4e5a818937b9",
+      "id": "ban-of-b15169eb",
+      "title": "Ban of b15169eb…",
       "size": 27,
       "windowType": "minecraft:generic_9x3",
       "depth": 1,
@@ -95,10 +95,12 @@
           "type": "lime_stained_glass_pane",
           "count": 1,
           "name": "Shorten by T",
-          "lore": [],
+          "lore": [
+            "It then ends in T"
+          ],
           "leadsTo": {
             "kind": "menu",
-            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+            "menu": "ban-of-b15169eb",
             "messages": [
               "The ban of b15169eb-6d28-3699-8cec-4e5a818937b9 now ends in T."
             ]
@@ -109,10 +111,12 @@
           "type": "lime_stained_glass_pane",
           "count": 1,
           "name": "Shorten by T",
-          "lore": [],
+          "lore": [
+            "It then ends in T"
+          ],
           "leadsTo": {
             "kind": "menu",
-            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+            "menu": "ban-of-b15169eb",
             "messages": [
               "The ban of b15169eb-6d28-3699-8cec-4e5a818937b9 now ends in T."
             ]
@@ -136,10 +140,12 @@
           "type": "red_stained_glass_pane",
           "count": 1,
           "name": "Extend by T",
-          "lore": [],
+          "lore": [
+            "It then ends in T"
+          ],
           "leadsTo": {
             "kind": "menu",
-            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+            "menu": "ban-of-b15169eb",
             "messages": [
               "The ban of b15169eb-6d28-3699-8cec-4e5a818937b9 now ends in T."
             ]
@@ -150,10 +156,12 @@
           "type": "red_stained_glass_pane",
           "count": 1,
           "name": "Extend by T",
-          "lore": [],
+          "lore": [
+            "It then ends in T"
+          ],
           "leadsTo": {
             "kind": "menu",
-            "menu": "ban-of-b15169eb-6d28-3699-8cec-4e5a818937b9",
+            "menu": "ban-of-b15169eb",
             "messages": [
               "The ban of b15169eb-6d28-3699-8cec-4e5a818937b9 now ends in T."
             ]
@@ -175,7 +183,9 @@
           "type": "book",
           "count": 1,
           "name": "Show the history",
-          "lore": [],
+          "lore": [
+            "Shown in the chat"
+          ],
           "leadsTo": {
             "kind": "close",
             "messages": [
@@ -187,8 +197,8 @@
       ]
     },
     {
-      "id": "ban-of-7cb95a20-8b4d-3f5b-86f3-9d03c29fd762",
-      "title": "Ban of 7cb95a20-8b4d-3f5b-86f3-9d03c29fd762",
+      "id": "ban-of-7cb95a20",
+      "title": "Ban of 7cb95a20…",
       "size": 27,
       "windowType": "minecraft:generic_9x3",
       "depth": 1,
@@ -216,6 +226,32 @@
           }
         },
         {
+          "slot": 10,
+          "type": "gray_stained_glass_pane",
+          "count": 1,
+          "name": "Permanent ban",
+          "lore": [
+            "It cannot be extended or shortened.",
+            "Pardon it to lift it."
+          ],
+          "leadsTo": {
+            "kind": "nothing"
+          }
+        },
+        {
+          "slot": 11,
+          "type": "gray_stained_glass_pane",
+          "count": 1,
+          "name": "Permanent ban",
+          "lore": [
+            "It cannot be extended or shortened.",
+            "Pardon it to lift it."
+          ],
+          "leadsTo": {
+            "kind": "nothing"
+          }
+        },
+        {
           "slot": 13,
           "type": "milk_bucket",
           "count": 1,
@@ -226,6 +262,32 @@
           "leadsTo": {
             "kind": "skipped",
             "reason": "neverClick"
+          }
+        },
+        {
+          "slot": 15,
+          "type": "gray_stained_glass_pane",
+          "count": 1,
+          "name": "Permanent ban",
+          "lore": [
+            "It cannot be extended or shortened.",
+            "Pardon it to lift it."
+          ],
+          "leadsTo": {
+            "kind": "nothing"
+          }
+        },
+        {
+          "slot": 16,
+          "type": "gray_stained_glass_pane",
+          "count": 1,
+          "name": "Permanent ban",
+          "lore": [
+            "It cannot be extended or shortened.",
+            "Pardon it to lift it."
+          ],
+          "leadsTo": {
+            "kind": "nothing"
           }
         },
         {
@@ -244,7 +306,9 @@
           "type": "book",
           "count": 1,
           "name": "Show the history",
-          "lore": [],
+          "lore": [
+            "Shown in the chat"
+          ],
           "leadsTo": {
             "kind": "close",
             "messages": [
