@@ -45,7 +45,7 @@ mysql = "26.10.0"
 # (META-INF/libraries/), loaded in a class loader of its own and replaceable by the owner, never
 # merged or relocated. 3.5.x, the maintained line the 3.x drivers in the field use; 4.0.0 (released
 # the same day as 3.5.11) is a new major that needs Java 17 and is held back until it has a patch.
-mariadb = "3.5.11"
+mariadb = "4.0.0"
 # Bundled by Spigot and Paper; test-only here.
 sqlite = "3.54.1.0"
 snakeyaml = "2.7"
