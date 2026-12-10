@@ -219,6 +219,8 @@ tasks.named('assemble') {
 // PlatformType looks for the server's MiniMessage by its real name.
 rootProject.verifyShadedJar(project, [
     relocated: ['com/zaxxer/hikari', 'org/bstats', 'net/kyori'],
+    // The server provides the JDBC drivers; Adventure (spigot classes only) comes from spigotRuntimeClasspath.
+    shipped: ['runtimeClasspath', 'spigotRuntimeClasspath'],
     nativeUse: ['net/kyori': ['sh/pcx/hardcoreban/bukkit/paper/', 'sh/pcx/hardcoreban/bukkit/platform/PlatformType']],
     forbidden: ['sh/pcx/hardcoreban/bukkit/paper/': ['sh/pcx/hardcoreban/lib/kyori']],
 ])

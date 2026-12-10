@@ -9,10 +9,15 @@ release, and note anything you skipped in the release notes. Task names are unde
 ## Automated
 
 - [ ] `./gradlew build` passes (unit tests, including `spigotTest`, and `verifyShadedJar` on both
-      jars).
+      jars: no MySQL Connector/J or other GPL code, the Velocity jar's MariaDB Connector/J
+      byte-identical to the published artifact, `THIRD-PARTY-NOTICES.txt` up to date; and
+      `verifyLicenceCheck`, which proves that check still catches those faults). Read the notices in
+      both jars after a dependency change.
 - [ ] The storage contract tests pass against MySQL or MariaDB, not only SQLite: set
       `HARDCOREBAN_TEST_MYSQL_URL=mysql://user:password@127.0.0.1:3306/hardcoreban_test` and run
-      `./gradlew :hardcoreban-common:test`. Without it those tests are skipped, not passed.
+      `./gradlew :hardcoreban-common:test :hardcoreban-velocity:test`. Without it those tests are
+      skipped, not passed. Run it once against MySQL 8 or later and once against MariaDB: the
+      Velocity module's `BundledDriverStorageTest` goes through the bundled MariaDB Connector/J.
 - [ ] The end-to-end suites pass with the error watcher on (no `-Pplugwright.errorWatcher=false`)
       and the menu snapshot unchanged or updated on purpose:
       `plugwrightTest`, `plugwrightTestFolia`, `plugwrightTestSpigot` (core specs, smoke, menus),
@@ -63,6 +68,8 @@ release, and note anything you skipped in the release notes. Task names are unde
 ## Publishing
 
 - [ ] The version in the root `build.gradle` and the `CHANGELOG.md` section agree.
+- [ ] The release has the two jars and `mariadb-java-client-<version>-sources.jar` (the source of
+      the driver the Velocity jar carries; the LGPL wants it published with the jar).
 - [ ] README and the SpigotMC page (`spigot-resource.bbcode`) describe what this release does.
 - [ ] **Last, once the GitHub release exists**: announce it on api.pcx.sh from the pcx-api
       checkout (`node scripts/pcx.mjs release hardcoreban <version> --url <release page> ...`) and

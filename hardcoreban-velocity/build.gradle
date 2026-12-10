@@ -14,7 +14,9 @@ plugins {
 // merged or relocated but carried unmodified as a jar of its own, META-INF/libraries/<jar>, which
 // JdbcDriverLoader copies out and loads in a class loader of its own (or the owner's replacement
 // from plugins/hardcoreban-velocity/driver/), so the LGPL's right to replace the library holds.
-// MySQL Connector/J (GPLv2) is never shipped.
+// MySQL Connector/J (GPLv2) is never shipped. The shaded-jar check (root build.gradle) fails the
+// build on any com.mysql class or GPL artifact and checks THIRD-PARTY-NOTICES.txt, which shadowJar
+// writes from what the jar actually holds.
 
 repositories {
     mavenCentral()
@@ -124,4 +126,22 @@ tasks.named('jar') {
 tasks.named('assemble') {
     dependsOn tasks.named('shadowJar'), driverSources
 }
-rootProject.verifyShadedJar(project, [relocated: ['com/zaxxer/hikari', 'org/yaml/snakeyaml']])
+// The licence check's self-test (root build.gradle) runs on this module's jar.
+tasks.named('check') {
+    dependsOn rootProject.tasks.named('verifyLicenceCheck')
+}
+rootProject.verifyShadedJar(project, [
+    relocated: ['com/zaxxer/hikari', 'org/yaml/snakeyaml'],
+    shipped: ['runtimeClasspath'],
+    nested: ['bundledDriver'],
+    lgplNote: '''
+        MariaDB Connector/J is a library under the GNU Lesser General Public License 2.1 (or later).
+        It is shipped unmodified as a separate jar and loaded in a class loader of its own, so you
+        may replace it with another version, or with one you modified: put that jar in
+        plugins/hardcoreban-velocity/driver/ (the plugin then uses it instead and says so at
+        start-up), or replace META-INF/libraries/ in this jar. Its complete source code for the
+        version shipped is published next to this jar on every HardcoreBan release
+        (mariadb-java-client-<version>-sources.jar) and at
+        https://github.com/mariadb-corporation/mariadb-connector-j.
+        ''',
+])

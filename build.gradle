@@ -39,6 +39,272 @@ subprojects {
     }
 }
 
+// ------------------------------------------------------------------ third-party contents
+//
+// What a shipped jar holds besides HardcoreBan's own classes, worked out from the jar itself: every
+// external artifact of the module's `shipped` configurations whose classes are in the jar (under
+// their own name, or relocated to sh/pcx/hardcoreban/lib/<last segment of the package>), and every
+// nested jar, matched byte for byte against the artifacts of its `nested` configurations. The
+// licences come from each artifact's POM (and its parents'). shadowJar then writes, into the jar:
+//   THIRD-PARTY-NOTICES.txt   every library, its version, licence, project and how it is shipped
+//   META-INF/LICENSE          HardcoreBan's own licence (MIT)
+//   META-INF/licenses/*.txt   the full text of every licence a library is under
+// and verifyShadedJar fails the build when
+//   - a class or a nested jar's class is MySQL Connector/J (com/mysql, or a relocated .../mysql/cj/),
+//   - a library's licence is GPL without a linking exception (LGPL and GPL with the Classpath
+//     exception are fine), or its POM names no licence, or no text for it is in licenses/,
+//   - a class in the jar belongs to no artifact (an unknown library), a nested jar is not
+//     byte-identical to its artifact (the LGPL library must ship unmodified), or
+//   - THIRD-PARTY-NOTICES.txt in the jar is not what the jar's contents give now.
+// Licence texts for MIT are generated (the MIT text with each library's holders); Apache-2.0 and
+// LGPL-2.1 come from licenses/.
+
+/** A POM's licences, organisation, developers, name and URL, walking up the parent POMs. */
+ext.pomInfo = { Project module, String group, String name, String version ->
+    def info = [licenses: [], organization: null, developers: [], name: null, url: null]
+    String g = group, n = name, v = version
+    for (int depth = 0; depth < 6 && g != null; depth++) {
+        def files = module.configurations.detachedConfiguration(module.dependencies.create("${g}:${n}:${v}@pom"))
+        def pom = new groovy.xml.XmlSlurper(false, false).parse(files.singleFile)
+        if (info.licenses.isEmpty()) {
+            pom.licenses.license.each { l -> info.licenses << [name: l.name.text().trim(), url: l.url.text().trim()] }
+        }
+        info.organization = info.organization ?: (pom.organization.name.text().trim() ?: null)
+        if (info.developers.isEmpty()) {
+            pom.developers.developer.each { d -> if (d.name.text().trim()) info.developers << d.name.text().trim() }
+        }
+        info.name = info.name ?: (pom.name.text().trim() ?: null)
+        info.url = info.url ?: (pom.url.text().trim() ?: null)
+        if (!info.licenses.isEmpty() && info.url != null) {
+            break
+        }
+        g = pom.parent.groupId.text().trim() ?: null
+        n = pom.parent.artifactId.text().trim()
+        v = pom.parent.version.text().trim()
+    }
+    info
+}
+
+/** 'Apache-2.0', 'MIT', 'LGPL-2.1', 'GPL' (without a linking exception) or null for a licence name and URL. */
+ext.licenceKind = { String licenceName, String url ->
+    String text = "${licenceName} ${url}".toLowerCase(Locale.ROOT)
+    if (text.contains('lesser') || text.contains('lgpl') || text.contains('library general')) {
+        return text.contains('2.1') ? 'LGPL-2.1' : null
+    }
+    if (text =~ /(^|[^a-z])(a?gpl)([^a-z]|$)/ || text.contains('general public license')) {
+        return (text =~ /classpath[- ]exception|linking[- ]exception|\+ce\b/) ? null : 'GPL'
+    }
+    if (text.contains('apache') && text.contains('2.0')) {
+        return 'Apache-2.0'
+    }
+    if (text.contains('mit')) {
+        return 'MIT'
+    }
+    return null
+}
+
+/**
+ * Works out the third-party contents of a shaded jar. Returns [libraries, problems, notices,
+ * licenceFiles]: notices is the THIRD-PARTY-NOTICES.txt text, licenceFiles [file name: text].
+ */
+ext.analyseShadedJar = { Project module, File jarFile, Map options ->
+    def own = 'sh/pcx/hardcoreban/'
+    List<String> relocated = (options.relocated ?: []) as List<String>
+    List<String> shippedConfs = (options.shipped ?: ['runtimeClasspath']) as List<String>
+    List<String> nestedConfs = (options.nested ?: []) as List<String>
+    def problems = []
+    def sha256 = { byte[] bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+    def isMysql = { String path -> path.startsWith('com/mysql/') || path.contains('/lib/mysql/') || path.contains('mysql/cj/') }
+    def unversioned = { String path ->
+        def m = path =~ /^META-INF\/versions\/\d+\/(.+)$/
+        m.matches() ? m.group(1) : path
+    }
+    def relocate = { String path ->
+        def m = path =~ /^(META-INF\/versions\/\d+\/)?(.+)$/
+        m.matches()
+        String prefix = m.group(1) ?: ''
+        String rest = m.group(2)
+        for (String original : relocated) {
+            if (rest.startsWith(original + '/')) {
+                return prefix + own + 'lib/' + original.substring(original.lastIndexOf('/') + 1) + rest.substring(original.length())
+            }
+        }
+        path
+    }
+
+    // The jar: classes, and nested jars with their bytes.
+    Set<String> classes = new LinkedHashSet<>()
+    Map<String, byte[]> nestedJars = [:]
+    new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+        zip.entries().each { entry ->
+            if (entry.name.endsWith('.class') && !entry.name.endsWith('module-info.class')) {
+                classes << entry.name
+            } else if (entry.name.endsWith('.jar')) {
+                nestedJars[entry.name] = zip.getInputStream(entry).bytes
+            }
+        }
+    }
+    classes.findAll { isMysql(unversioned(it)) }.each { problems << "${it}: MySQL Connector/J (GPLv2) must never be shipped" }
+
+    // External artifacts of a configuration: [id, group, name, version, file].
+    def artifactsOf = { String conf ->
+        module.configurations.getByName(conf).incoming.artifacts.artifacts.findAll {
+            it.id.componentIdentifier instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier
+        }.collect {
+            def c = it.id.componentIdentifier
+            [id: "${c.group}:${c.module}:${c.version}".toString(), group: c.group, name: c.module, version: c.version, file: it.file]
+        }
+    }
+
+    def libraries = []
+    Set<String> claimed = new HashSet<>()
+    shippedConfs.collectMany { artifactsOf(it) }.unique { it.id }.sort { it.id }.each { a ->
+        int found = 0
+        Set<String> targets = new TreeSet<>()
+        new java.util.zip.ZipFile(a.file).withCloseable { zip ->
+            zip.entries().each { entry ->
+                if (entry.name.endsWith('.class') && !entry.name.endsWith('module-info.class')) {
+                    String mapped = relocate(entry.name)
+                    if (classes.contains(mapped)) {
+                        found++
+                        claimed << mapped
+                        String pkg = unversioned(mapped)
+                        targets << pkg.substring(0, Math.max(0, pkg.lastIndexOf('/')))
+                    }
+                }
+            }
+        }
+        if (found > 0) {
+            String where = targets.find { it.startsWith(own + 'lib/') }
+            String how = where == null ? "under its own package names (${found} classes)"
+                    : "relocated into ${where.split('/').take(5).join('/')} (${found} classes), otherwise unchanged"
+            libraries << (a + [how: how.toString()])
+        }
+    }
+    classes.findAll { !it.startsWith(own) || unversioned(it).startsWith(own + 'lib/') }.findAll { !claimed.contains(it) }
+            .each { problems << "${it}: belongs to no artifact of ${shippedConfs.join(', ')}; an unknown library" }
+
+    def nestedArtifacts = nestedConfs.collectMany { artifactsOf(it) }.unique { it.id }
+    nestedJars.each { path, bytes ->
+        String hash = sha256(bytes)
+        def match = nestedArtifacts.find { sha256(it.file.bytes) == hash }
+        if (match == null) {
+            problems << "${path}: not byte-identical to any artifact of ${nestedConfs.join(', ') ?: 'no nested configuration'};" +
+                    ' a nested library must ship unmodified'
+            return
+        }
+        libraries << (match + [how: "unmodified, as the separate jar ${path} (SHA-256 ${hash}), loaded in a class loader of its own".toString()])
+        new java.util.zip.ZipInputStream(new ByteArrayInputStream(bytes)).withCloseable { inner ->
+            def entry
+            while ((entry = inner.nextEntry) != null) {
+                if (entry.name.endsWith('.class') && isMysql(unversioned(entry.name))) {
+                    problems << "${path}!/${entry.name}: MySQL Connector/J (GPLv2) must never be shipped"
+                }
+            }
+        }
+    }
+    nestedArtifacts.findAll { a -> !libraries.any { it.id == a.id } }
+            .each { problems << "${it.id}: should be nested in the jar but is not" }
+
+    // Licences.
+    def licenceFiles = new TreeMap<String, String>()
+    def mitText = rootProject.file('licenses/MIT.txt').getText('UTF-8')
+    def copyrights = new Properties()
+    rootProject.file('licenses/copyright.properties').withReader('UTF-8') { copyrights.load(it) }
+    libraries.each { lib ->
+        def info = pomInfo(module, lib.group, lib.name, lib.version)
+        lib.info = info
+        lib.authors = info.organization ?: (info.developers ? info.developers.join(', ') : null)
+        lib.copyright = copyrights.getProperty("${lib.group}:${lib.name}".toString()) ?: copyrights.getProperty(lib.group)
+        if (info.licenses.isEmpty()) {
+            problems << "${lib.id}: its POM names no licence"
+            return
+        }
+        def kinds = info.licenses.collect { licenceKind(it.name, it.url) }
+        if (kinds.every { it == 'GPL' }) {
+            problems << "${lib.id}: licensed under ${info.licenses*.name.join(' / ')}, GPL without a linking exception"
+            return
+        }
+        def usable = kinds.findAll { it != null && it != 'GPL' }
+        if (usable.isEmpty()) {
+            problems << "${lib.id}: no licence text in licenses/ for ${info.licenses*.name.join(' / ')}; add it"
+            return
+        }
+        lib.licenceFiles = usable.unique().collect { kind ->
+            if (kind == 'MIT') {
+                if (lib.copyright == null) {
+                    problems << "${lib.id}: MIT-licensed, but licenses/copyright.properties has no copyright line for it"
+                    return null
+                }
+                String file = "MIT-${lib.group}.txt"
+                licenceFiles[file] = "MIT License\n\n${lib.copyright}\n\n" + mitText
+                return file
+            }
+            String file = "${kind}.txt"
+            licenceFiles[file] = rootProject.file("licenses/${kind}.txt").getText('UTF-8')
+            file
+        }.findAll { it != null }
+    }
+
+    def notices = new StringBuilder()
+    notices << "${jarFile.name}: third-party notices\n"
+    notices << "Generated by the build from what this jar contains; do not edit.\n\n"
+    notices << "HardcoreBan itself is under the MIT licence (META-INF/LICENSE). The jar also contains the\n"
+    notices << "libraries below, each under its own licence; the full texts are in META-INF/licenses/.\n"
+    libraries.sort { it.id }.eachWithIndex { lib, i ->
+        notices << "\n${i + 1}. ${lib.info?.name ?: lib.name} (${lib.id})\n"
+        (lib.info?.licenses ?: []).each { notices << "   Licence: ${it.name}${it.url ? ' <' + it.url + '>' : ''}\n" }
+        if (lib.copyright) {
+            notices << "   ${lib.copyright}\n"
+        }
+        if (lib.authors) {
+            notices << "   Authors (from its POM): ${lib.authors}\n"
+        }
+        if (lib.info?.url) {
+            notices << "   Project: ${lib.info.url}\n"
+        }
+        notices << "   Shipped: ${lib.how}\n"
+        if (lib.licenceFiles) {
+            notices << "   Licence text: ${lib.licenceFiles.collect { 'META-INF/licenses/' + it }.join(', ')}\n"
+        }
+    }
+    if (options.lgplNote && libraries.any { it.licenceFiles?.contains('LGPL-2.1.txt') }) {
+        notices << "\n" << options.lgplNote.toString().stripIndent().trim() << "\n"
+    }
+    [libraries, problems, notices.toString(), licenceFiles]
+}
+
+/** Rewrites a jar with extra entries (name: text) appended, keeping every entry's time. */
+ext.addToJar = { File jarFile, Map<String, String> extra ->
+    def tmp = new File(jarFile.parentFile, jarFile.name + '.tmp')
+    long time = 0
+    new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+        new java.util.zip.ZipOutputStream(new FileOutputStream(tmp)).withCloseable { out ->
+            zip.entries().each { entry ->
+                if (extra.containsKey(entry.name)) {
+                    return
+                }
+                time = entry.time
+                def copy = new java.util.zip.ZipEntry(entry.name)
+                copy.time = entry.time
+                out.putNextEntry(copy)
+                if (!entry.directory) {
+                    zip.getInputStream(entry).withCloseable { out << it }
+                }
+                out.closeEntry()
+            }
+            extra.each { name, text ->
+                def added = new java.util.zip.ZipEntry(name)
+                added.time = time
+                out.putNextEntry(added)
+                out.write(text.getBytes('UTF-8'))
+                out.closeEntry()
+            }
+        }
+    }
+    java.nio.file.Files.move(tmp.toPath(), jarFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+}
+
 // ------------------------------------------------------------------ shaded jar check
 //
 // verifyShadedJar (part of check) reads every class in a module's shaded jar and fails the build
@@ -48,11 +314,33 @@ subprojects {
 // refers to a package the module relocates (slashed or dotted, as in a driver class name), unless
 // it is a class allowed to use the original (the paper classes call Paper's own Adventure). Each
 // shipping module calls it at the end of its build file.
+// It also hooks the third-party contents (above) in: shadowJar writes THIRD-PARTY-NOTICES.txt and
+// the licence texts into the jar, and this check fails on GPL code, unknown or modified libraries
+// and stale notices.
 //   relocated:  packages the module's shadowJar relocates, e.g. ['com/zaxxer/hikari']
 //   nativeUse:  [package: [class prefixes that may refer to it unrelocated]]
 //   forbidden:  [class prefix: [packages it must not refer to]]
+//   shipped:    configurations whose artifacts may be shaded (default ['runtimeClasspath'])
+//   nested:     configurations whose artifacts are carried as unmodified nested jars
+//   lgplNote:   text appended to the notices when an LGPL library is shipped (how to replace it)
 ext.verifyShadedJar = { Project module, Map options ->
     def jar = module.tasks.named('shadowJar').flatMap { it.archiveFile }
+    def ownLicence = rootProject.file('LICENSE')
+    def licenceDir = rootProject.file('licenses')
+    module.tasks.named('shadowJar') {
+        inputs.file(ownLicence)
+        inputs.dir(licenceDir)
+        inputs.property('thirdPartyOptions', options.toString())
+        doLast {
+            File file = archiveFile.get().asFile
+            def (libraries, problems, notices, licenceFiles) = rootProject.analyseShadedJar(module, file, options)
+            def extra = new LinkedHashMap<String, String>()
+            extra['THIRD-PARTY-NOTICES.txt'] = notices
+            extra['META-INF/LICENSE'] = ownLicence.getText('UTF-8')
+            licenceFiles.each { name, text -> extra["META-INF/licenses/${name}".toString()] = text }
+            rootProject.addToJar(file, extra)
+        }
+    }
     def own = 'sh/pcx/hardcoreban/'
     List<String> relocated = (options.relocated ?: []) as List<String>
     Map<String, List<String>> nativeUse = (options.nativeUse ?: [:]) as Map<String, List<String>>
@@ -61,6 +349,8 @@ ext.verifyShadedJar = { Project module, Map options ->
         description = 'Checks the shaded jar: own or relocated classes only, Java 21 bytecode, relocations applied'
         group = 'verification'
         inputs.file(jar)
+        inputs.dir(licenceDir)
+        inputs.property('thirdPartyOptions', options.toString())
         inputs.property('relocated', relocated)
         inputs.property('nativeUse', nativeUse)
         inputs.property('forbidden', forbidden)
@@ -116,15 +406,123 @@ ext.verifyShadedJar = { Project module, Map options ->
             if (classes == 0) {
                 problems << "${file.name} holds no classes"
             }
+            def (libraries, licenceProblems, notices, licenceFiles) = rootProject.analyseShadedJar(module, file, options)
+            problems.addAll(licenceProblems)
+            new java.util.zip.ZipFile(file).withCloseable { zip ->
+                def inJar = { String name -> zip.getEntry(name) == null ? null : zip.getInputStream(zip.getEntry(name)).getText('UTF-8') }
+                if (inJar('THIRD-PARTY-NOTICES.txt') != notices) {
+                    problems << 'THIRD-PARTY-NOTICES.txt is missing or not what the jar holds now (shadowJar writes it)'
+                }
+                licenceFiles.each { name, text ->
+                    if (inJar("META-INF/licenses/${name}") != text) {
+                        problems << "META-INF/licenses/${name} is missing or out of date"
+                    }
+                }
+                if (inJar('META-INF/LICENSE') == null) {
+                    problems << 'META-INF/LICENSE (HardcoreBan\'s own licence) is missing'
+                }
+            }
             if (!problems.isEmpty()) {
                 throw new GradleException("${file.name} failed the shaded jar check:\n  " + problems.join('\n  '))
             }
             def out = done.get().asFile
             out.parentFile.mkdirs()
-            out.text = "${file.name}: ${classes} classes checked\n"
+            out.text = "${file.name}: ${classes} classes checked\n" + libraries.collect { "${it.id}: ${it.how}" }.join('\n') + '\n'
+
         }
     }
     module.tasks.named('check') {
         dependsOn verify
+    }
+}
+
+// ------------------------------------------------------------------ the licence check's self-test
+//
+// verifyLicenceCheck (part of :hardcoreban-velocity:check) proves the third-party check above catches what it is for: it
+// copies the Velocity jar with one fault each (a MySQL Connector/J class, a modified nested driver
+// jar, a class of no known library) and expects the analysis to report it, and runs the licence
+// classification on the names real POMs use.
+def verifyLicenceCheck = tasks.register('verifyLicenceCheck') {
+    description = 'Checks that the shaded-jar licence check finds GPL code, modified libraries and unknown classes'
+    group = 'verification'
+    def velocity = project(':hardcoreban-velocity')
+    def jar = velocity.tasks.named('shadowJar').flatMap { it.archiveFile }
+    inputs.file(jar)
+    def done = layout.buildDirectory.file('verify/licence-check.txt')
+    outputs.file(done)
+    doLast {
+        def failures = []
+        def kinds = [
+            ['GNU General Public License, version 2, with the Universal FOSS Exception, version 1.0', 'http://www.gnu.org/licenses/old-licenses/gpl-2.0.html', 'GPL'],
+            ['The GNU General Public License, v2 with Universal FOSS Exception, v1.0', '', 'GPL'],
+            ['AGPL-3.0', '', 'GPL'],
+            ['GPL-2.0-with-classpath-exception', 'https://openjdk.org/legal/gplv2+ce.html', null],
+            ['GNU General Public License, version 2, with the Classpath Exception', '', null],
+            ['LGPL-2.1-or-later', 'https://spdx.org/licenses/LGPL-2.1-or-later.html', 'LGPL-2.1'],
+            ['GNU Lesser General Public License v2.1', '', 'LGPL-2.1'],
+            ['The Apache Software License, Version 2.0', 'https://www.apache.org/licenses/LICENSE-2.0.txt', 'Apache-2.0'],
+            ['The MIT License', 'https://opensource.org/licenses/MIT', 'MIT'],
+        ]
+        kinds.each { name, url, expected ->
+            def actual = rootProject.licenceKind(name, url)
+            if (actual != expected) {
+                failures << "licenceKind('${name}') is ${actual}, expected ${expected}"
+            }
+        }
+        File original = jar.get().asFile
+        File scratch = temporaryDir
+        def faulty = { String label, Map<String, byte[]> extra ->
+            File copy = new File(scratch, "${label}.jar")
+            java.nio.file.Files.copy(original.toPath(), copy.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            def tmp = new File(scratch, "${label}.tmp")
+            new java.util.zip.ZipFile(copy).withCloseable { zip ->
+                new java.util.zip.ZipOutputStream(new FileOutputStream(tmp)).withCloseable { out ->
+                    zip.entries().each { entry ->
+                        if (extra.containsKey(entry.name)) {
+                            return
+                        }
+                        out.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+                        zip.getInputStream(entry).withCloseable { out << it }
+                        out.closeEntry()
+                    }
+                    extra.each { name, bytes ->
+                        out.putNextEntry(new java.util.zip.ZipEntry(name))
+                        out.write(bytes)
+                        out.closeEntry()
+                    }
+                }
+            }
+            tmp
+        }
+        def options = [relocated: ['com/zaxxer/hikari', 'org/yaml/snakeyaml'], shipped: ['runtimeClasspath'], nested: ['bundledDriver']]
+        def expectProblem = { String label, Map<String, byte[]> extra, String wanted ->
+            def problems = rootProject.analyseShadedJar(velocity, faulty(label, extra), options)[1]
+            if (!problems.any { it.contains(wanted) }) {
+                failures << "${label}: expected a problem containing '${wanted}', got ${problems}"
+            }
+        }
+        byte[] someClass = new byte[] {(byte) 0xca, (byte) 0xfe, (byte) 0xba, (byte) 0xbe, 0, 0, 0, 65}
+        String nested = null
+        new java.util.zip.ZipFile(original).withCloseable { zip ->
+            nested = zip.entries().find { it.name.startsWith('META-INF/libraries/') && it.name.endsWith('.jar') }?.name
+        }
+        if (nested == null) {
+            failures << "${original.name} has no nested driver jar"
+        } else {
+            def clean = rootProject.analyseShadedJar(velocity, original, options)[1]
+            if (!clean.isEmpty()) {
+                failures << "the real jar has problems: ${clean}"
+            }
+            expectProblem('mysql-class', ['com/mysql/cj/jdbc/Driver.class': someClass], 'MySQL Connector/J (GPLv2) must never be shipped')
+            expectProblem('mysql-relocated', ['sh/pcx/hardcoreban/lib/mysql/cj/jdbc/Driver.class': someClass], 'MySQL Connector/J (GPLv2) must never be shipped')
+            expectProblem('modified-driver', [(nested): 'not the driver'.bytes], 'not byte-identical')
+            expectProblem('unknown-library', ['org/example/Unknown.class': someClass], 'belongs to no artifact')
+        }
+        if (!failures.isEmpty()) {
+            throw new GradleException('The licence check does not work:\n  ' + failures.join('\n  '))
+        }
+        def out = done.get().asFile
+        out.parentFile.mkdirs()
+        out.text = "licence check: ${kinds.size()} licence names and 4 faulty jars checked\n"
     }
 }

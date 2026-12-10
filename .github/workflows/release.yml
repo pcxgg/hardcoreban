@@ -90,6 +90,15 @@ jobs:
             exit 1
           fi
 
+      # The Velocity jar carries MariaDB Connector/J (LGPL-2.1) unmodified; its source is published
+      # from the same place as the jar (LGPL-2.1 section 4). `build` puts it next to the jars.
+      - name: Find the bundled driver's source
+        id: driver
+        run: |
+          set -euo pipefail
+          SOURCES="$(ls hardcoreban-velocity/build/libs/mariadb-java-client-*-sources.jar)"
+          echo "sources=$SOURCES" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
@@ -97,6 +106,7 @@ jobs:
           files: |
             hardcoreban-backend/build/libs/HardcoreBan-${{ steps.version.outputs.version }}.jar
             hardcoreban-velocity/build/libs/HardcoreBan-Velocity-${{ steps.version.outputs.version }}.jar
+            ${{ steps.driver.outputs.sources }}
           body_path: .release-notes.md
           fail_on_unmatched_files: true
           make_latest: 'true'
