@@ -26,6 +26,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import sh.pcx.hardcoreban.bukkit.Enforcement;
 import sh.pcx.hardcoreban.bukkit.HardcoreBanPlugin;
 import sh.pcx.hardcoreban.bukkit.bedrock.Bedrock;
 import sh.pcx.hardcoreban.bukkit.config.ConfigFiles;
@@ -287,7 +288,8 @@ public final class HardcoreBanCommand implements CommandExecutor, TabCompleter, 
                 Map<String, String> placeholders = new java.util.LinkedHashMap<>(
                         plugin.enforcement().banPlaceholders(ban.get()));
                 placeholders.put("player", ban.get().name());
-                plugin.text().send(sender, plugin.messages().get("check-banned"), placeholders);
+                plugin.text().send(sender, plugin.messages().get(Enforcement.automatic(ban.get())
+                        ? "check-banned-auto" : "check-banned"), placeholders);
             } else {
                 send(sender, "check-not-banned", "player", target.name());
             }

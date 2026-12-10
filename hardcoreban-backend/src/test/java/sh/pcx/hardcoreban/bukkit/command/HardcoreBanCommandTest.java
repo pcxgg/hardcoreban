@@ -157,6 +157,19 @@ class HardcoreBanCommandTest extends PluginTestSupport {
     }
 
     @Test
+    void checkOfADeathBanLeavesOutTheIssuerAndReason() {
+        PlayerMock steve = join("Steve");
+        steve.disconnect();
+        long now = plugin.service().now();
+        plugin.service().ban(Ban.simple(steve.getUniqueId(), "Steve", now,
+                now + 24 * 3_600_000L, BanSource.DEATH, null, "death"));
+
+        console("hcb check Steve");
+
+        assertEquals(List.of("Steve is banned for 1d more (death)"), consoleLines());
+    }
+
+    @Test
     void checkOfAPlayerWhoIsNotBanned() {
         join("Alice");
         console("hcb check Alice");

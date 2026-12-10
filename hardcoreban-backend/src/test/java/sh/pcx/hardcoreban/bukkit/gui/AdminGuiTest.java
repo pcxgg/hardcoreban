@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import sh.pcx.hardcoreban.bukkit.PluginTestSupport;
 import sh.pcx.hardcoreban.common.model.Ban;
+import sh.pcx.hardcoreban.common.model.BanSource;
 
 /** /hardcoreban gui: paging, pardon, extend and shorten, and that nothing can be taken out. */
 class AdminGuiTest extends PluginTestSupport {
@@ -83,12 +84,97 @@ class AdminGuiTest extends PluginTestSupport {
         assertEquals(1, ((AdminGui.ListMenu) top().getHolder()).page);
     }
 
+    private static List<String> lore(ItemStack item) {
+        List<net.kyori.adventure.text.Component> lines = item.getItemMeta().lore();
+        return lines == null ? List.of() : lines.stream()
+                .map(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()::serialize)
+                .toList();
+    }
+
+    private Ban banFor(String name, long expiresAt, BanSource source, String reason, String by) {
+        PlayerMock player = join(name);
+        player.disconnect();
+        long now = plugin.service().now();
+        Ban ban = Ban.simple(player.getUniqueId(), name, now, expiresAt, source, reason, by);
+        plugin.service().ban(ban);
+        return ban;
+    }
+
+    @Test
+    void aDeathBanShowsNoIssuerAndNoReason() {
+        banFor("Steve", plugin.service().now() + 5 * HOUR, BanSource.DEATH, null, "death");
+        openMenu("hcb gui");
+        assertEquals(List.of("Time left: 5h", "Source: death", "Click for actions"), lore(top().getItem(0)));
+
+        click(0);
+        assertEquals(List.of("Time left: 5h", "Length: 5h", "Source: death"), lore(top().getItem(AdminGui.SLOT_HEAD)));
+    }
+
+    @Test
+    void aStaffBanWithoutAReasonSaysSo() {
+        banFor("Jonas", plugin.service().now() + 5 * HOUR, BanSource.ADMIN, null, "Alex");
+        openMenu("hcb gui");
+        assertEquals(List.of("Time left: 5h", "Source: admin", "Banned by: Alex", "Reason: none given",
+                "Click for actions"), lore(top().getItem(0)));
+    }
+
+    @Test
+    void aLongReasonIsWrappedOverSeveralLines() {
+        banFor("Jonas", plugin.service().now() + 5 * HOUR, BanSource.ADMIN,
+                "Built a lava trap at the spawn that killed three new players, then denied it", "Alex");
+        openMenu("hcb gui");
+        assertEquals(List.of("Time left: 5h", "Source: admin", "Banned by: Alex",
+                "Reason: Built a lava trap at the spawn that", "killed three new players, then",
+                "denied it", "Click for actions"), lore(top().getItem(0)));
+    }
+
+    @Test
+    void wrapBreaksAtSpacesAndSplitsOverlongWords() {
+        assertEquals(List.of("one two", "three"), AdminGui.wrap("one two three", 8));
+        assertEquals(List.of("abcd", "efgh", "ij k"), AdminGui.wrap("abcdefghij k", 4));
+        assertEquals(List.of(""), AdminGui.wrap("", 4));
+    }
+
+    @Test
+    void aUuidAsTheNameIsShortenedInTheTitle() {
+        assertEquals("0f3c2a7e\u2026", AdminGui.titleName("0f3c2a7e-5b1d-4c8e-9a6f-2d4b8e1c7a90"));
+        assertEquals("Maximilian_Kowal", AdminGui.titleName("Maximilian_Kowal"));
+    }
+
+    @Test
+    void theStepButtonsSayWhenTheBanThenEnds() {
+        banFor("Victim", plugin.service().now() + 5 * HOUR, BanSource.ADMIN, "test", "test");
+        openMenu("hcb gui");
+        click(0);
+        assertEquals(List.of("It then ends in 6h"), lore(top().getItem(AdminGui.SLOT_EXTEND_FIRST)));
+        assertEquals(List.of("It then ends in 1d 5h"), lore(top().getItem(AdminGui.SLOT_EXTEND_FIRST + 1)));
+        assertEquals(List.of("It then ends in 4h"), lore(top().getItem(AdminGui.SLOT_SHORTEN_FIRST)));
+        assertEquals(List.of("This ends the ban now"), lore(top().getItem(AdminGui.SLOT_SHORTEN_FIRST - 1)));
+    }
+
+    @Test
+    void aPermanentBanSaysWhyItHasNoStepButtons() {
+        banFor("Lena", Ban.PERMANENT, BanSource.DEATH, null, "death");
+        openMenu("hcb gui");
+        click(0);
+        for (int slot : new int[] {AdminGui.SLOT_SHORTEN_FIRST, AdminGui.SLOT_EXTEND_FIRST}) {
+            ItemStack fixed = top().getItem(slot);
+            assertEquals(Material.GRAY_STAINED_GLASS_PANE, fixed.getType());
+            assertEquals(List.of("It cannot be extended or shortened.", "Pardon it to lift it."), lore(fixed));
+        }
+        AdminGui.BanMenu menu = assertInstanceOf(AdminGui.BanMenu.class, top().getHolder());
+        click(AdminGui.SLOT_EXTEND_FIRST);
+        assertTrue(plugin.service().activeBan(menu.ban.uuid()).orElseThrow().isPermanent());
+    }
+
     @Test
     void anEmptyListSaysSo() {
         assertInstanceOf(AdminGui.ListMenu.class, openMenu("hcb gui"));
         ItemStack empty = top().getItem(22);
         assertNotNull(empty);
         assertEquals(Material.LIME_STAINED_GLASS_PANE, empty.getType());
+        assertEquals(List.of("Players banned by a hardcore death", "or by /hardcoreban ban appear here."),
+                lore(empty));
     }
 
     @Test

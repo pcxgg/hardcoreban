@@ -747,9 +747,19 @@ public final class Enforcement implements BanService.Listener {
     public Map<String, String> banPlaceholders(Ban ban) {
         return Messages.placeholders(
                 "time", plugin.messages().duration(ban.remainingMillis(service().now())),
-                "reason", ban.reason() == null ? "-" : ban.reason(),
-                "by", ban.bannedBy() == null ? "-" : ban.bannedBy(),
+                "reason", ban.reason() == null || ban.reason().isBlank()
+                        ? plugin.text().plain(plugin.messages().get("reason-none"), Map.of()) : ban.reason(),
+                "by", ban.bannedBy() == null || ban.bannedBy().isBlank()
+                        ? plugin.text().plain(plugin.messages().get("by-unknown"), Map.of()) : ban.bannedBy(),
                 "source", describe(ban));
+    }
+
+    /**
+     * Whether the ban came from a death or a combat log rather than from a person: it then has
+     * no reason, and its issuer is only a marker ("death", "combat log").
+     */
+    public static boolean automatic(Ban ban) {
+        return ban.source() == BanSource.DEATH || ban.source() == BanSource.COMBAT_LOG;
     }
 
     /**

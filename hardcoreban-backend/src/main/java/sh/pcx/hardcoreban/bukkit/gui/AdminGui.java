@@ -1,6 +1,7 @@
 package sh.pcx.hardcoreban.bukkit.gui;
 
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +53,8 @@ public final class AdminGui implements Listener {
     /** Shorten buttons count down from here (largest step leftmost), extend buttons up from 15. */
     static final int SLOT_SHORTEN_FIRST = 11;
     static final int SLOT_EXTEND_FIRST = 15;
+    /** Characters of a ban reason per lore line. */
+    static final int REASON_WIDTH = 36;
 
     /** The list of bans. {@code shown} holds the ban in each slot when the page was drawn. */
     static final class ListMenu implements InventoryHolder {
@@ -135,17 +138,27 @@ public final class AdminGui implements Listener {
     Inventory banInventory(Ban ban, int returnPage) {
         BanMenu menu = new BanMenu(ban, returnPage);
         Inventory inventory = Bukkit.createInventory(menu, 27, title("gui-ban-title",
-                Messages.placeholders("player", ban.name())));
+                Messages.placeholders("player", titleName(ban.name()))));
         menu.inventory = inventory;
         inventory.setItem(SLOT_HEAD, banItem(ban, "gui-ban-details"));
         inventory.setItem(SLOT_PARDON, item(Material.MILK_BUCKET, "gui-pardon", Map.of()));
         List<Long> steps = plugin.settings().adminGui().stepsMs();
-        if (!ban.isPermanent()) {
-            for (int i = 0; i < steps.size(); i++) {
-                Map<String, String> step = Messages.placeholders("step", plugin.messages().duration(steps.get(i)));
-                inventory.setItem(SLOT_SHORTEN_FIRST - i, item(Material.LIME_STAINED_GLASS_PANE, "gui-shorten", step));
-                inventory.setItem(SLOT_EXTEND_FIRST + i, item(Material.RED_STAINED_GLASS_PANE, "gui-extend", step));
+        long remaining = ban.remainingMillis(plugin.service().now());
+        for (int i = 0; i < steps.size(); i++) {
+            if (ban.isPermanent()) {
+                // The same places stay taken, so a permanent ban says why it has no buttons.
+                ItemStack fixed = item(Material.GRAY_STAINED_GLASS_PANE, "gui-permanent", Map.of());
+                inventory.setItem(SLOT_SHORTEN_FIRST - i, fixed);
+                inventory.setItem(SLOT_EXTEND_FIRST + i, fixed);
+                continue;
             }
+            String step = plugin.messages().duration(steps.get(i));
+            long shortened = remaining - steps.get(i);
+            inventory.setItem(SLOT_SHORTEN_FIRST - i, item(Material.LIME_STAINED_GLASS_PANE,
+                    shortened > 0 ? "gui-shorten" : "gui-shorten-ends", Messages.placeholders("step", step,
+                            "after", plugin.messages().duration(Math.max(0, shortened)))));
+            inventory.setItem(SLOT_EXTEND_FIRST + i, item(Material.RED_STAINED_GLASS_PANE, "gui-extend",
+                    Messages.placeholders("step", step, "after", plugin.messages().duration(remaining + steps.get(i)))));
         }
         inventory.setItem(SLOT_HISTORY, item(Material.BOOK, "gui-history", Map.of()));
         inventory.setItem(SLOT_BACK, item(Material.ARROW, "gui-back", Map.of()));
@@ -167,9 +180,11 @@ public final class AdminGui implements Listener {
                 plugin.enforcement().banPlaceholders(ban));
         placeholders.put("player", ban.name());
         placeholders.put("duration", plugin.messages().duration(ban.durationMillis()));
-        decorate(meta, "gui-ban-name", loreKey, placeholders);
+        // A death or combat-log ban has no issuer and no reason of its own: its lore leaves out
+        // those lines rather than repeating "death" as the issuer and showing an empty reason.
+        decorate(meta, "gui-ban-name", Enforcement.automatic(ban) ? loreKey + "-auto" : loreKey, placeholders);
         head.setItemMeta(meta);
-        return head;
+        return MenuItems.withoutDefaultTooltip(head);
     }
 
     private ItemStack item(Material material, String key, Map<String, String> placeholders) {
@@ -177,18 +192,78 @@ public final class AdminGui implements Listener {
         ItemMeta meta = stack.getItemMeta();
         decorate(meta, key, key + "-lore", placeholders);
         stack.setItemMeta(meta);
-        return stack;
+        return MenuItems.withoutDefaultTooltip(stack);
     }
 
-    /** Name from {@code nameKey}; lore lines from {@code loreKey}, split at {@code <newline>}. */
+    /**
+     * Name from {@code nameKey}; lore lines from {@code loreKey}, split at {@code <newline>}. A
+     * long {@code <reason>} goes on as many gui-reason-more lines as it needs, since the game
+     * draws a lore line as one line however wide it is.
+     */
     private void decorate(ItemMeta meta, String nameKey, String loreKey, Map<String, String> placeholders) {
         if (meta == null) {
             return;
         }
-        List<String> lore = plugin.messages().has(loreKey)
-                ? Arrays.asList(plugin.messages().get(loreKey).split("<newline>|<br>"))
-                : List.of();
-        plugin.text().decorate(meta, plugin.messages().get(nameKey), lore, placeholders);
+        List<String> lore = new ArrayList<>();
+        Map<String, String> values = new LinkedHashMap<>(placeholders);
+        if (plugin.messages().has(loreKey)) {
+            for (String line : plugin.messages().get(loreKey).split("<newline>|<br>")) {
+                lore.add(line);
+                String reason = placeholders.get("reason");
+                if (reason == null || !line.contains("<reason>")) {
+                    continue;
+                }
+                List<String> parts = wrap(reason, REASON_WIDTH);
+                values.put("reason", parts.get(0));
+                for (int i = 1; i < parts.size(); i++) {
+                    String tag = "reason-" + (i + 1);
+                    values.put(tag, parts.get(i));
+                    lore.add(plugin.messages().get("gui-reason-more").replace("<reason>", "<" + tag + ">"));
+                }
+            }
+        }
+        plugin.text().decorate(meta, plugin.messages().get(nameKey), lore, values);
+    }
+
+    /** {@code text} in lines of at most {@code width} characters, broken at spaces where it can be. */
+    static List<String> wrap(String text, int width) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.trim().split("\\s+")) {
+            while (word.length() > width) {
+                if (!line.isEmpty()) {
+                    lines.add(line.toString());
+                    line.setLength(0);
+                }
+                lines.add(word.substring(0, width));
+                word = word.substring(width);
+            }
+            if (!line.isEmpty() && line.length() + 1 + word.length() > width) {
+                lines.add(line.toString());
+                line.setLength(0);
+            }
+            if (!line.isEmpty()) {
+                line.append(' ');
+            }
+            line.append(word);
+        }
+        if (!line.isEmpty() || lines.isEmpty()) {
+            lines.add(line.toString());
+        }
+        return lines;
+    }
+
+    /**
+     * The name for a menu title. A ban made by UUID for a player this server has never seen has
+     * the UUID as its name, which is wider than a menu title: its first block stands for it there.
+     */
+    static String titleName(String name) {
+        try {
+            UUID.fromString(name);
+            return name.length() == 36 ? name.substring(0, 8) + "\u2026" : name;
+        } catch (IllegalArgumentException e) {
+            return name;
+        }
     }
 
     private String title(String key, Map<String, String> placeholders) {

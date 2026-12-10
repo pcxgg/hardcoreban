@@ -16,22 +16,23 @@ class MessagesContractTest extends MessagesContract {
     /**
      * Keys the code builds in a variable before it looks them up, which the kit's scan only sees
      * inside a sending call: the death causes and ban sources ({@code String key = "cause-" + name}
-     * in Enforcement, shown in the ban and history lines) and the lore of a menu button
-     * ({@code key + "-lore"} in AdminGui).
+     * in Enforcement, shown in the ban and history lines), the lore of a menu button
+     * ({@code key + "-lore"} in AdminGui) and the lore of a death or combat-log ban's head
+     * ({@code loreKey + "-auto"} in AdminGui).
      */
     @Override
     protected Set<String> sentElsewhere() {
         Set<String> keys = new TreeSet<>();
         try {
             for (String key : english().getKeys(false)) {
-                if (key.startsWith("cause-") || key.startsWith("source-")) {
+                if (key.startsWith("cause-") || key.startsWith("source-")
+                        || key.startsWith("gui-") && (key.endsWith("-lore") || key.endsWith("-auto"))) {
                     keys.add(key);
                 }
             }
         } catch (Exception e) {
             throw new IllegalStateException("messages.yml cannot be read", e);
         }
-        keys.add("gui-pardon-lore");
         return keys;
     }
 }

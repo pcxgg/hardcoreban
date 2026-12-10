@@ -40,7 +40,7 @@ actionbar-lives: "<red>❤ <white><lives></white><gray>/<max> lives"
 actionbar-last-life: "<dark_red><bold>❤ Last life!</bold>"
 # Boss bars (displays.boss-bar). <time>: time left.
 bossbar-spectator: "<white>Spectating: <time> left"
-bossbar-combat: "<red>In combat: <time>"
+bossbar-combat: "<red>In combat: <time> left"
 bossbar-grace: "<green>New player protection: <time> left"
 
 # In front of each name in the player list (effects.lives-prefix.player-list). The player's
@@ -102,6 +102,8 @@ unbanned: "<green>Lifted the hardcore ban of <white><player></white>."
 not-banned: "<yellow><player> is not banned."
 # <player>, <time>: time left, <source>: death or admin, <by>, <reason>
 check-banned: "<yellow><white><player></white> is banned for <white><time></white> more <gray>(<source>, by <by>)</gray>. Reason: <reason>"
+# The same for a ban from a death or a combat log, which has no issuer and no reason.
+check-banned-auto: "<yellow><white><player></white> is banned for <white><time></white> more <gray>(<source>)"
 # <player>
 check-not-banned: "<green><player> is not banned."
 # <count>, <page>, <pages>
@@ -179,7 +181,13 @@ gui-ban-title: "<dark_red>Ban of <player>"
 gui-ban-name: "<yellow><player>"
 gui-ban-lore: "<gray>Time left: <white><time><newline><gray>Source: <white><source><newline><gray>Banned by: <white><by><newline><gray>Reason: <white><reason><newline><yellow>Click for actions"
 gui-ban-details: "<gray>Time left: <white><time><newline><gray>Length: <white><duration><newline><gray>Source: <white><source><newline><gray>Banned by: <white><by><newline><gray>Reason: <white><reason>"
+# The same two for a ban from a death or a combat log: no issuer and no reason to show.
+gui-ban-lore-auto: "<gray>Time left: <white><time><newline><gray>Source: <white><source><newline><yellow>Click for actions"
+gui-ban-details-auto: "<gray>Time left: <white><time><newline><gray>Length: <white><duration><newline><gray>Source: <white><source>"
+# Further lines of a long <reason> in gui-ban-lore and gui-ban-details.
+gui-reason-more: "<white><reason>"
 gui-empty: "<green>Nobody is banned"
+gui-empty-lore: "<gray>Players banned by a hardcore death<newline><gray>or by /hardcoreban ban appear here."
 gui-previous: "<yellow>Previous page"
 gui-next: "<yellow>Next page"
 gui-close: "<red>Close"
@@ -189,7 +197,17 @@ gui-pardon-lore: "<gray>Lift the ban now"
 # <step>: how much one click changes
 gui-extend: "<red>Extend by <step>"
 gui-shorten: "<green>Shorten by <step>"
+# <after>: the time left once the button is clicked.
+gui-extend-lore: "<gray>It then ends in <white><after>"
+gui-shorten-lore: "<gray>It then ends in <white><after>"
+# gui-shorten when the step is longer than the time left.
+gui-shorten-ends: "<green>Shorten by <step>"
+gui-shorten-ends-lore: "<gray>This ends the ban now"
+# In place of the extend and shorten buttons on a permanent ban.
+gui-permanent: "<gray>Permanent ban"
+gui-permanent-lore: "<gray>It cannot be extended or shortened.<newline><gray>Pardon it to lift it."
 gui-history: "<yellow>Show the history"
+gui-history-lore: "<gray>Shown in the chat"
 # <player>
 gui-ban-changed: "<yellow>The ban of <player> has ended or changed in the meantime."
 # <player>, <time>: time left now
@@ -269,6 +287,9 @@ source-legacy: "1.1.x"
 source-other: "other"
 # A ban served online as a spectator. <source>: one of the names above
 source-spectator: "<source>, spectator"
+# <reason> of a ban without one, and <by> when the issuer is not known.
+reason-none: "none given"
+by-unknown: "unknown"
 
 # Causes of death (<cause>), by Minecraft damage cause. A cause not listed here is shown by
 # its own name in lower case.
