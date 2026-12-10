@@ -5,6 +5,35 @@ All notable changes to HardcoreBan will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1] - Unreleased
+
+### Fixed
+- Ban menu (`/hcb gui`): the heads no longer show the game's grey "Dynamic" line above their
+  lore (Minecraft 1.21.9 and newer). Menu buttons show only their own name and lore.
+- Ban menu: a ban from a death or a combat log no longer reads "Banned by: death" and
+  "Reason: -". Its head shows the time left, the length and the source; staff bans keep
+  "Banned by" and "Reason". `/hcb check` leaves out the issuer and reason of such a ban too.
+- A staff ban without a reason says "none given" (menu, `/hcb check`, kick screen) instead of
+  "-", and an unknown issuer says "unknown".
+- Ban menu: a long ban reason is wrapped over several lore lines instead of one line as wide as
+  the screen (new message `gui-reason-more`).
+- Ban menu: the title of a ban made by UUID for a player the server has never seen shows the
+  first part of the UUID instead of being cut off, and the French title is shorter
+  ("Ban de <player>") so 16-character names fit.
+- Ban menu: a permanent ban shows grey "Permanent ban" panes where the extend and shorten
+  buttons are, saying why they are missing, instead of empty slots.
+
+### Changed
+- Ban menu: the extend and shorten buttons say when the ban would end after the click, or that
+  it would end at once; the history button says the history is shown in the chat; the empty list
+  says which players appear there.
+- The combat boss bar reads "In combat: 13s left", like the other boss bars.
+- New messages in every language file: `check-banned-auto`, `gui-reason-more`, `gui-ban-lore-auto`,
+  `gui-ban-details-auto`, `gui-empty-lore`, `gui-extend-lore`, `gui-shorten-lore`,
+  `gui-shorten-ends`, `gui-shorten-ends-lore`, `gui-permanent`, `gui-permanent-lore`,
+  `gui-history-lore`, `reason-none` and `by-unknown`. A customised `messages.yml` without them
+  uses the built-in English text.
+
 ## [2.1.0] - 2026-12-09
 
 ### Added
