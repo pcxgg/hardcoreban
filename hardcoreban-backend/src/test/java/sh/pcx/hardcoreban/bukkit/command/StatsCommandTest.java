@@ -36,7 +36,11 @@ class StatsCommandTest extends PluginTestSupport {
         assertTrue(lines.contains("Deaths: 1, bans: 1, ban level: 0"), lines.toString());
         assertTrue(lines.stream().anyMatch(l -> l.startsWith("Current life: -, longest life: ")), lines.toString());
         assertTrue(lines.stream().anyMatch(l -> l.startsWith("Last death: ")), lines.toString());
-        awaitConsole("Recent deaths, newest first:");
+        // The recent deaths come from the database: often later, but sometimes already among the
+        // lines above, which consoleLines() has taken out of the buffer awaitConsole reads.
+        if (lines.stream().noneMatch(l -> l.contains("Recent deaths, newest first:"))) {
+            awaitConsole("Recent deaths, newest first:");
+        }
     }
 
     @Test
