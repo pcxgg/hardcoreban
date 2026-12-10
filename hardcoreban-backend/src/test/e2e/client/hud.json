@@ -1,0 +1,113 @@
+{
+  "about": "HardcoreBan's empty ban list, action bar and combat and spectator boss bars with the real client: e2eClientSmoke and e2eClientVisual run it after seed.py --hud (no bans). The shots change ShotBot's state in order and end with its death.",
+  "setup": [
+    "time set noon",
+    "weather clear",
+    "gamerule advance_time false",
+    "gamerule advance_weather false",
+    "difficulty easy",
+    "gamerule immediate_respawn true"
+  ],
+  "visual": {
+    "tolerance": 2,
+    "maxDiffRatio": 0
+  },
+  "look": {
+    "yaw": 0,
+    "pitch": -90
+  },
+  "cropPadding": 4,
+  "settleTicks": 20,
+  "shots": [
+    {
+      "name": "ban-list-empty",
+      "command": "/hcb gui",
+      "file": "hardcoreban-ban-list-empty"
+    },
+    {
+      "name": "ban-list-empty-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "hover": 22
+        }
+      ],
+      "file": "hardcoreban-ban-list-empty-tooltip"
+    },
+    {
+      "name": "hud-actionbar-lives",
+      "open": "none",
+      "element": "actionbar",
+      "hud": true,
+      "before": [
+        "gamemode survival ShotBot"
+      ],
+      "settleTicks": 40,
+      "file": "hardcoreban-hud-actionbar-lives"
+    },
+    {
+      "name": "hud-actionbar-last-life",
+      "open": "none",
+      "element": "actionbar",
+      "hud": true,
+      "before": [
+        "hcb lives ShotBot set 1"
+      ],
+      "settleTicks": 40,
+      "file": "hardcoreban-hud-actionbar-last-life"
+    },
+    {
+      "name": "hud-bossbar-combat",
+      "open": "none",
+      "element": "bossbar",
+      "hud": true,
+      "before": [
+        "summon zombie ~ ~ ~3 {NoAI:1b,Silent:1b,PersistenceRequired:1b}",
+        "damage ShotBot 1 minecraft:mob_attack by @e[type=zombie,limit=1,sort=nearest]"
+      ],
+      "settleTicks": 30,
+      "file": "hardcoreban-hud-bossbar-combat",
+      "visual": {
+        "masks": [
+          {
+            "x": 325,
+            "y": 3,
+            "width": 55,
+            "height": 32,
+            "why": "Seconds in combat count down"
+          },
+          {
+            "x": 380,
+            "y": 33,
+            "width": 185,
+            "height": 22,
+            "why": "The bar empties as the seconds run out"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hud-bossbar-spectator",
+      "open": "none",
+      "element": "bossbar",
+      "hud": true,
+      "before": [
+        "kill @e[type=zombie]",
+        "kill ShotBot"
+      ],
+      "settleTicks": 60,
+      "file": "hardcoreban-hud-bossbar-spectator",
+      "visual": {
+        "masks": [
+          {
+            "x": 310,
+            "y": 3,
+            "width": 120,
+            "height": 32,
+            "why": "The ban counts down to the second"
+          }
+        ]
+      }
+    }
+  ]
+}

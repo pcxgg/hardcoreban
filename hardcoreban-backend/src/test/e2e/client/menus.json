@@ -1,0 +1,557 @@
+{
+  "about": "HardcoreBan's ban menu (/hcb gui) and grace boss bar with the real client: e2eClientSmoke and e2eClientVisual (hardcoreban-backend/build.gradle) run it after seed.py. Slots of the list: 0 Mira (combat log), 1 Steve (death), 2 Jonas (staff ban), 3 Lena (permanent). The page shots ban 44 more players and stay last.",
+  "setup": [
+    "time set noon",
+    "weather clear",
+    "gamerule advance_time false",
+    "gamerule advance_weather false"
+  ],
+  "visual": {
+    "tolerance": 2,
+    "maxDiffRatio": 0
+  },
+  "look": {
+    "yaw": 0,
+    "pitch": -90
+  },
+  "cropPadding": 4,
+  "settleTicks": 20,
+  "smoke": {
+    "menuMaps": [
+      "../snapshots/menus.menu.json"
+    ]
+  },
+  "shots": [
+    {
+      "name": "hud-bossbar-grace",
+      "open": "none",
+      "element": "bossbar",
+      "hud": true,
+      "before": [
+        "gamemode survival ShotBot"
+      ],
+      "settleTicks": 40,
+      "file": "hardcoreban-hud-bossbar-grace",
+      "visual": {
+        "masks": [
+          {
+            "x": 335,
+            "y": 3,
+            "width": 180,
+            "height": 32,
+            "why": "The grace period counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-list",
+      "command": "/hcb gui",
+      "file": "hardcoreban-ban-list"
+    },
+    {
+      "name": "ban-list-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "hover": 2
+        }
+      ],
+      "file": "hardcoreban-ban-list-tooltip",
+      "visual": {
+        "masks": [
+          {
+            "x": 343,
+            "y": 86,
+            "width": 270,
+            "height": 30,
+            "why": "Time left counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-list-hover-combatlog",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "hover": 0
+        }
+      ],
+      "file": "hardcoreban-ban-list-hover-combatlog",
+      "visual": {
+        "masks": [
+          {
+            "x": 236,
+            "y": 86,
+            "width": 150,
+            "height": 30,
+            "why": "Time left counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-list-hover-death",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "hover": 1
+        }
+      ],
+      "file": "hardcoreban-ban-list-hover-death",
+      "visual": {
+        "masks": [
+          {
+            "x": 290,
+            "y": 86,
+            "width": 130,
+            "height": 30,
+            "why": "Time left counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-list-hover-permanent",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "hover": 3
+        }
+      ],
+      "file": "hardcoreban-ban-list-hover-permanent"
+    },
+    {
+      "name": "ban-list-hover-close",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "hover": 49
+        }
+      ],
+      "file": "hardcoreban-ban-list-hover-close"
+    },
+    {
+      "name": "ban-actions",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        }
+      ],
+      "file": "hardcoreban-ban-actions"
+    },
+    {
+      "name": "ban-details-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 4
+        }
+      ],
+      "file": "hardcoreban-ban-details-tooltip",
+      "visual": {
+        "masks": [
+          {
+            "x": 450,
+            "y": 86,
+            "width": 140,
+            "height": 30,
+            "why": "Time left counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-extend-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 16
+        }
+      ],
+      "file": "hardcoreban-ban-extend-tooltip",
+      "visual": {
+        "masks": [
+          {
+            "x": 700,
+            "y": 140,
+            "width": 180,
+            "height": 32,
+            "why": "The end after the click counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-extend-small-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 15
+        }
+      ],
+      "file": "hardcoreban-ban-extend-small-tooltip",
+      "visual": {
+        "masks": [
+          {
+            "x": 645,
+            "y": 140,
+            "width": 135,
+            "height": 32,
+            "why": "The end after the click counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-shorten-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 11
+        }
+      ],
+      "file": "hardcoreban-ban-shorten-tooltip",
+      "visual": {
+        "masks": [
+          {
+            "x": 428,
+            "y": 140,
+            "width": 135,
+            "height": 32,
+            "why": "The end after the click counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-shorten-ends-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 10
+        }
+      ],
+      "file": "hardcoreban-ban-shorten-ends-tooltip"
+    },
+    {
+      "name": "ban-pardon-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 13
+        }
+      ],
+      "file": "hardcoreban-ban-pardon-tooltip"
+    },
+    {
+      "name": "ban-history-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 22
+        }
+      ],
+      "file": "hardcoreban-ban-history-tooltip"
+    },
+    {
+      "name": "ban-back-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 1
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 18
+        }
+      ],
+      "file": "hardcoreban-ban-back-tooltip"
+    },
+    {
+      "name": "ban-staff-details-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 2
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 4
+        }
+      ],
+      "file": "hardcoreban-ban-staff-details-tooltip",
+      "visual": {
+        "masks": [
+          {
+            "x": 450,
+            "y": 86,
+            "width": 180,
+            "height": 30,
+            "why": "Time left counts down (minutes)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ban-permanent",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 3
+        },
+        {
+          "wait": 10
+        }
+      ],
+      "file": "hardcoreban-ban-permanent"
+    },
+    {
+      "name": "ban-permanent-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 3
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 11
+        }
+      ],
+      "file": "hardcoreban-ban-permanent-tooltip"
+    },
+    {
+      "name": "ban-permanent-details-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 3
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 4
+        }
+      ],
+      "file": "hardcoreban-ban-permanent-details-tooltip"
+    },
+    {
+      "name": "ban-list-page-1",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "command": "hcb ban Aaron 7d"
+        },
+        {
+          "command": "hcb ban Bella 7d"
+        },
+        {
+          "command": "hcb ban Caleb 7d"
+        },
+        {
+          "command": "hcb ban Dana 7d"
+        },
+        {
+          "command": "hcb ban Elias 7d"
+        },
+        {
+          "command": "hcb ban Fiona 7d"
+        },
+        {
+          "command": "hcb ban Gabriel 7d"
+        },
+        {
+          "command": "hcb ban Hanna 7d"
+        },
+        {
+          "command": "hcb ban Ivan 7d"
+        },
+        {
+          "command": "hcb ban Julia 7d"
+        },
+        {
+          "command": "hcb ban Kai 7d"
+        },
+        {
+          "command": "hcb ban Lara 7d"
+        },
+        {
+          "command": "hcb ban Milo 7d"
+        },
+        {
+          "command": "hcb ban Nina 7d"
+        },
+        {
+          "command": "hcb ban Oskar 7d"
+        },
+        {
+          "command": "hcb ban Paula 7d"
+        },
+        {
+          "command": "hcb ban Quinn 7d"
+        },
+        {
+          "command": "hcb ban Rosa 7d"
+        },
+        {
+          "command": "hcb ban Simon 7d"
+        },
+        {
+          "command": "hcb ban Tara 7d"
+        },
+        {
+          "command": "hcb ban Udo 7d"
+        },
+        {
+          "command": "hcb ban Vera 7d"
+        },
+        {
+          "command": "hcb ban Wim 7d"
+        },
+        {
+          "command": "hcb ban Yara 7d"
+        },
+        {
+          "command": "hcb ban Zoe 7d"
+        },
+        {
+          "command": "hcb ban Anton 7d"
+        },
+        {
+          "command": "hcb ban Britta 7d"
+        },
+        {
+          "command": "hcb ban Carl 7d"
+        },
+        {
+          "command": "hcb ban Dora 7d"
+        },
+        {
+          "command": "hcb ban Emil 7d"
+        },
+        {
+          "command": "hcb ban Frida 7d"
+        },
+        {
+          "command": "hcb ban Gustav 7d"
+        },
+        {
+          "command": "hcb ban Ines 7d"
+        },
+        {
+          "command": "hcb ban Jakob 7d"
+        },
+        {
+          "command": "hcb ban Klara 7d"
+        },
+        {
+          "command": "hcb ban Leon 7d"
+        },
+        {
+          "command": "hcb ban Marta 7d"
+        },
+        {
+          "command": "hcb ban Nils 7d"
+        },
+        {
+          "command": "hcb ban Olga 7d"
+        },
+        {
+          "command": "hcb ban Pia 7d"
+        },
+        {
+          "command": "hcb ban Rafael 7d"
+        },
+        {
+          "command": "hcb ban Sina 7d"
+        },
+        {
+          "command": "hcb ban Theo 7d"
+        },
+        {
+          "command": "hcb ban Ute 7d"
+        },
+        {
+          "command": "hcb gui"
+        },
+        {
+          "wait": 20
+        },
+        {
+          "hover": 53
+        }
+      ],
+      "file": "hardcoreban-ban-list-page-1"
+    },
+    {
+      "name": "ban-list-page-2",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "click": 53
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 45
+        }
+      ],
+      "file": "hardcoreban-ban-list-page-2"
+    }
+  ]
+}

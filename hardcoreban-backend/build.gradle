@@ -223,6 +223,70 @@ rootProject.verifyShadedJar(project, [
     forbidden: ['sh/pcx/hardcoreban/bukkit/paper/': ['sh/pcx/hardcoreban/lib/kyori']],
 ])
 
+// ------------------------------------------------------------------ real-client tests
+//
+// The real Minecraft 26.3 client (the screenshot kit, ../screenshot-kit or -PscreenshotKit=<dir>)
+// joins a local Paper 26.3 server running this build's jar. Local and before a release, never in
+// CI: it needs the software renderer, about 3 GB of memory and a few minutes.
+//   ./gradlew :hardcoreban-backend:e2eClientSmoke    opens every menu and HUD element of the shot
+//       lists and of the crawler's map; fails on a kick, a client or server error, or a menu or
+//       HUD element that does not show
+//   ./gradlew :hardcoreban-backend:e2eClientVisual   compares every picture with the approved one
+//       in src/test/e2e/client-snapshots; -PclientUpdate writes the new pictures there instead
+// Two shot lists in src/test/e2e/client, one server each, one after the other: menus.json (the
+// ban menu with four seeded bans, its crawler map src/test/e2e/snapshots/menus.menu.json, and the
+// grace boss bar) and hud.json (no bans: the empty list, the action bar, the combat and spectator
+// boss bars). seed.py writes each server's config and data before it starts.
+// Reports: build/reports/real-client/<smoke|visual>/<menus|hud>/ (JUnit XML and Markdown).
+// Port: the matrix's (+3 of the test-kit block, 25673), which never runs at the same time;
+// -Pe2eClientPort moves it. Display :98 by default, -Pe2eClientDisplay=:<n> for another.
+// Above the test-kit gate: these tasks do not need plugwright.
+def screenshotKit = file(findProperty('screenshotKit') ?: "${rootDir}/../screenshot-kit")
+def clientBlock = (findProperty('e2eBlock') ?: '25670') as int
+def clientPort = (findProperty('e2eClientPort') ?: (clientBlock + 3).toString()) as int
+def clientDisplay = (findProperty('e2eClientDisplay') ?: ':98').toString()
+def clientDir = file('src/test/e2e/client')
+def clientSeed = file('src/test/e2e/client/seed.py')
+def clientSnapshots = file('src/test/e2e/client-snapshots')
+def clientJar = tasks.named('shadowJar').flatMap { it.archiveFile }
+['smoke', 'visual'].each { mode ->
+    def runs = ['menus', 'hud'].collect { list ->
+        def out = layout.buildDirectory.dir("reports/real-client/${mode}/${list}")
+        def server = layout.buildDirectory.dir("real-client/server-${mode}-${list}")
+        tasks.register("e2eClient${mode.capitalize()}${list.capitalize()}", Exec) {
+            group = 'verification'
+            description = "Real client, ${list}.json: " + (mode == 'smoke' ? 'opens every menu and HUD element.'
+                    : 'compares every picture with the approved one.')
+            dependsOn tasks.named('shadowJar')
+            inputs.file(clientJar)
+            outputs.upToDateWhen { false }
+            workingDir screenshotKit
+            def modeArgs = mode == 'smoke' ? ['--smoke']
+                    : ['--visual', clientSnapshots.path] + (project.hasProperty('clientUpdate') ? ['--update'] : [])
+            def seed = "python3 -I ${clientSeed.path}" + (list == 'hud' ? ' --hud' : '')
+            argumentProviders.add({
+                ['scripts/shoot.sh'] + modeArgs + [
+                    '--fresh-server', '--server-dir', server.get().asFile.path,
+                    '--before-start', seed,
+                    '--approve-command', "./gradlew :${project.name}:e2eClientVisual -PclientUpdate",
+                    '--plugin', clientJar.get().asFile.path,
+                    '--shots', new File(clientDir, "${list}.json").path, '--out', out.get().asFile.path,
+                    '--port', clientPort.toString(), '--display', clientDisplay]
+            } as CommandLineArgumentProvider)
+            executable 'bash'
+        }
+    }
+    // Both lists share the port and the display, so the second waits for the first (add
+    // --continue to run it after a failed first one).
+    runs[1].configure { mustRunAfter runs[0] }
+    tasks.register("e2eClient${mode.capitalize()}") {
+        group = 'verification'
+        description = mode == 'smoke' ? 'Opens every menu and HUD element with the real Minecraft client.'
+                : 'Compares menus and HUD elements seen by the real Minecraft client with the approved images.'
+        dependsOn runs
+    }
+}
+
 // ------------------------------------------------------------------ end-to-end tests
 //
 // Everything below needs the test kit; without it (-PtestKit=false) the build ends here.
