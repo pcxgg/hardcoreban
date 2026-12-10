@@ -1,5 +1,5 @@
 {
-  "about": "HardcoreBan's ban menu (/hcb gui) and grace boss bar with the real client: e2eClientSmoke and e2eClientVisual (hardcoreban-backend/build.gradle) run it after seed.py. Slots of the list: 0 Mira (combat log), 1 Steve (death), 2 Jonas (staff ban), 3 Lena (permanent). The page shots ban 44 more players and stay last.",
+  "about": "HardcoreBan's ban menu (/hcb gui) and grace boss bar with the real client: e2eClientSmoke and e2eClientVisual (hardcoreban-backend/build.gradle) run it after seed.py. Slots of the list: 0 Mira (combat log), 1 Steve (death), 2 Jonas (staff ban), 3 Lena (permanent). The page shots ban 44 more players; then the last shot bans Wren for 1h with a reason long enough to wrap (slot 0 from then on) and stays last.",
   "setup": [
     "time set noon",
     "weather clear",
@@ -552,6 +552,31 @@
         }
       ],
       "file": "hardcoreban-ban-list-page-2"
+    },
+    {
+      "name": "ban-long-reason-tooltip",
+      "command": "/hcb gui",
+      "steps": [
+        {
+          "command": "hcb ban Wren 1h Griefed the spawn, the nether hub and three builds near the village after two warnings from staff"
+        },
+        {
+          "command": "hcb gui"
+        },
+        {
+          "wait": 20
+        },
+        {
+          "click": 0
+        },
+        {
+          "wait": 10
+        },
+        {
+          "hover": 4
+        }
+      ],
+      "file": "hardcoreban-ban-long-reason-tooltip"
     }
   ]
 }

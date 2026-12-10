@@ -9,7 +9,8 @@ writes SERVER_DIR/plugins/HardcoreBan/config.yml, the jar's own default config w
   7-day grace period (the grace bar shot), and a fresh SQLite database
   SERVER_DIR/plugins/HardcoreBan/bans.db with four active bans: Mira (combat log, 12h), Steve
   (death by lava, 1d), Jonas (staff ban by Alex, 3d, "Griefing the spawn") and Lena (death,
-  permanent, after escalation), and 44 more known players whom the page shots ban with /hcb ban;
+  permanent, after escalation), and 44 more known players whom the page shots ban with /hcb ban,
+  and Wren, whom the last shot bans for 1h with a reason long enough to wrap (first in the list);
 - hud.json (--hud): lives, combat logging (mobs too), spectator mode, the action bar and the
   boss bar on, the PCX service off, and no database, so the ban list starts empty.
 
@@ -28,6 +29,9 @@ import zipfile
 from pathlib import Path
 
 PREFIX = "hardcoreban_"
+
+# Banned by the last shot of menus.json with a long reason, for the wrapped-reason tooltip.
+LONG_REASON = "Wren"
 
 # Not banned at the start; /hcb ban in menus.json bans them for the page shots.
 EXTRA = [
@@ -160,8 +164,9 @@ def write_bans(folder: Path) -> None:
                     None if source == "ADMIN" else cause, now - joined, 4 * D, deaths,
                     level + 1 if source != "ADMIN" else 0, now - joined, now))
 
-    # Known players: Alex (the staff member who banned Jonas) and the players banned for the page shots.
-    for i, name in enumerate(["Alex"] + EXTRA):
+    # Known players: Alex (the staff member who banned Jonas), the players banned for the page shots
+    # and Wren, banned with a long reason by the last shot.
+    for i, name in enumerate(["Alex"] + EXTRA + [LONG_REASON]):
         joined = now - (30 - i % 20) * D
         db.execute(f"INSERT INTO {p}players (uuid, player_name, lives, lives_updated_at, life_started_at, "
                    "first_join_at, updated_at) VALUES (?, ?, 3, ?, ?, ?, ?)",
@@ -186,7 +191,7 @@ def main() -> None:
         print(f"HardcoreBan HUD config in {folder}, no bans")
         return
     write_bans(folder)
-    print(f"HardcoreBan sample data in {folder}: 4 bans, {1 + len(EXTRA)} more known players")
+    print(f"HardcoreBan sample data in {folder}: 4 bans, {2 + len(EXTRA)} more known players")
 
 
 if __name__ == "__main__":
