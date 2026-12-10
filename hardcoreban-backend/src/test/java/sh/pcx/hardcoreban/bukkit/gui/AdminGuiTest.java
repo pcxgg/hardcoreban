@@ -124,8 +124,8 @@ class AdminGuiTest extends PluginTestSupport {
                 "Built a lava trap at the spawn that killed three new players, then denied it", "Alex");
         openMenu("hcb gui");
         assertEquals(List.of("Time left: 5h", "Source: admin", "Banned by: Alex",
-                "Reason: Built a lava trap at the spawn that", "killed three new players, then",
-                "denied it", "Click for actions"), lore(top().getItem(0)));
+                "Reason: Built a lava trap at the", "spawn that killed three new players,",
+                "then denied it", "Click for actions"), lore(top().getItem(0)));
     }
 
     @Test
@@ -133,6 +133,13 @@ class AdminGuiTest extends PluginTestSupport {
         assertEquals(List.of("one two", "three"), AdminGui.wrap("one two three", 8));
         assertEquals(List.of("abcd", "efgh", "ij k"), AdminGui.wrap("abcdefghij k", 4));
         assertEquals(List.of(""), AdminGui.wrap("", 4));
+    }
+
+    @Test
+    void theFirstLineOfAWrapCanBeShorter() {
+        assertEquals(List.of("one", "two", "three"), AdminGui.wrap("one two three", 3, 8));
+        assertEquals(List.of("ab", "cdef", "ghij", "k"), AdminGui.wrap("abcdefghij k", 2, 4));
+        assertEquals(List.of("a", "bc d"), AdminGui.wrap("a bc d", 2, 4));
     }
 
     @Test

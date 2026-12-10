@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A staff ban without a reason says "none given" (menu, `/hcb check`, kick screen) instead of
   "-", and an unknown issuer says "unknown".
 - Ban menu: a long ban reason is wrapped over several lore lines instead of one line as wide as
-  the screen (new message `gui-reason-more`).
+  the screen (new message `gui-reason-more`). The first line, which also holds "Reason: ", is
+  that much shorter, so the lines are about the same width.
 - Ban menu: the title of a ban made by UUID for a player the server has never seen shows the
   first part of the UUID instead of being cut off, and the French title is shorter
   ("Ban de <player>") so 16-character names fit.

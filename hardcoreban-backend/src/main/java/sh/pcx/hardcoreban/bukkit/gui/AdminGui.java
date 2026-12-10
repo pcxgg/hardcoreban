@@ -232,7 +232,10 @@ public final class AdminGui implements Listener {
                 if (reason == null || !line.contains("<reason>")) {
                     continue;
                 }
-                List<String> parts = wrap(reason, REASON_WIDTH);
+                // The first line also holds the label ("Reason: "), so it takes that much less.
+                String label = line.substring(0, line.indexOf("<reason>")).replaceAll("<[^>]*>", "");
+                List<String> parts = wrap(reason, Math.max(REASON_WIDTH / 2, REASON_WIDTH - label.length()),
+                        REASON_WIDTH);
                 values.put("reason", parts.get(0));
                 for (int i = 1; i < parts.size(); i++) {
                     String tag = "reason-" + (i + 1);
@@ -246,18 +249,25 @@ public final class AdminGui implements Listener {
 
     /** {@code text} in lines of at most {@code width} characters, broken at spaces where it can be. */
     static List<String> wrap(String text, int width) {
+        return wrap(text, width, width);
+    }
+
+    /** {@link #wrap(String, int)} with a first line of at most {@code firstWidth} characters. */
+    static List<String> wrap(String text, int firstWidth, int width) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : text.trim().split("\\s+")) {
-            while (word.length() > width) {
+            while (word.length() > (lines.isEmpty() ? firstWidth : width)) {
                 if (!line.isEmpty()) {
                     lines.add(line.toString());
                     line.setLength(0);
+                    continue;
                 }
-                lines.add(word.substring(0, width));
-                word = word.substring(width);
+                int cut = lines.isEmpty() ? firstWidth : width;
+                lines.add(word.substring(0, cut));
+                word = word.substring(cut);
             }
-            if (!line.isEmpty() && line.length() + 1 + word.length() > width) {
+            if (!line.isEmpty() && line.length() + 1 + word.length() > (lines.isEmpty() ? firstWidth : width)) {
                 lines.add(line.toString());
                 line.setLength(0);
             }
