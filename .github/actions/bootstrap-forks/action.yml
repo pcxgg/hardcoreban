@@ -53,8 +53,11 @@ runs:
           echo "::notice title=Test kit skipped::PLUGWRIGHT_KIT_KEY is not available to this run (a pull request from a fork, or Dependabot), so the private plugwright test kit is not installed. The build runs with -PtestKit=false: both jars and every unit test, without the end-to-end tasks."
         fi
 
-    # Only the public MockBukkit fork is cached. The test kit is built fresh on every run that has
-    # the key, so its artifacts never sit in a cache a run without the key could restore.
+    # Only the public MockBukkit fork is cached (org/mockbukkit, nothing else of ~/.m2). The test
+    # kit is built fresh on every run that has the key, and neither its checkout nor its mavenLocal
+    # publication (io/github/drownek) is ever cached: a cache entry of this repository can be
+    # restored by any run, a fork's pull request included. The workflows keep setup-gradle
+    # read-only in a job with the kit; .github/scripts/check_caches.py fails the run otherwise.
     - name: Restore MockBukkit
       id: cache
       if: inputs.mockbukkit-ref != ''
