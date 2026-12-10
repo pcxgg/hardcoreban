@@ -1,0 +1,33 @@
+[B]HardcoreBan 2.1.0[/B] - update notices, a changelog and translations in game, and fixes for servers sharing one database
+
+[B]Updating from 2.0.0[/B]
+[LIST]
+[*][B]Drop-in.[/B] Replace the jar and restart. Your bans and database stay as they are.
+[*][B]Config:[/B] on first start [FONT=Courier New]config.yml[/FONT] gains a [FONT=Courier New]service[/FONT] section ([FONT=Courier New]config-version[/FONT] 3). The original is kept as [FONT=Courier New]config.v2-backup.yml[/FONT] and every other line stays as it was.
+[*][B]Velocity:[/B] replace the proxy jar with [FONT=Courier New]HardcoreBan-Velocity-2.1.0.jar[/FONT] from [URL='https://github.com/pcxgg/hardcoreban/releases/tag/v2.1.0']GitHub Releases[/URL].
+[/LIST]
+
+[B]Added[/B]
+[LIST]
+[*][B]Update notices and announcements[/B] - at start-up and every six hours HardcoreBan asks the PCX service what is new: a newer release, a Minecraft version that needs a newer HardcoreBan, a known problem in your version, or an announcement. It is logged in the console and shown on join to players with [FONT=Courier New]hardcoreban.notify[/FONT] (op by default). Nothing about your server is sent, and if the service cannot be reached nothing changes.
+[*][B]Changelog in game[/B] - [FONT=Courier New]/hcb changelog[/FONT] lists the recent releases.
+[*][B]Language download[/B] - [FONT=Courier New]/hcb language download <code>[/FONT] fetches a translation, checks it and saves it as [FONT=Courier New]messages_<code>.yml[/FONT], ready to set in [FONT=Courier New]language[/FONT]. A copy you edited is kept as a backup.
+[*][B]Error reports[/B] - [FONT=Courier New]/hcb report [notes][/FONT] shows a report (the last error, versions and your config with passwords, addresses and links stripped). It is only sent when you run [FONT=Courier New]/hcb report confirm[/FONT].
+[*][B]MariaDB driver[/B] - MySQL/MariaDB storage uses MariaDB's driver when the server ships it instead of MySQL's. With neither, the console says what to do and bans stay enforced as during a database outage.
+[/LIST]
+Each part has its own switch under [FONT=Courier New]service[/FONT] in [FONT=Courier New]config.yml[/FONT] ([FONT=Courier New]enabled[/FONT], [FONT=Courier New]updates[/FONT], [FONT=Courier New]announcements[/FONT], [FONT=Courier New]compatibility[/FONT], [FONT=Courier New]changelog[/FONT], [FONT=Courier New]languages[/FONT], [FONT=Courier New]reports[/FONT]), all on by default and applied by [FONT=Courier New]/hcb reload[/FONT].
+
+[B]Fixed[/B]
+[LIST]
+[*][B][FONT=Courier New]/hcb unban[/FONT] said "not banned" for a ban made on another server.[/B] On a shared MySQL/MariaDB database it now reads the ban list again first, so the player is unbanned instead of staying banned and kept out by the proxy.
+[*][B]Two servers upgrading one 1.1.x database at once[/B] no longer both import the old bans; one of them used to stop with a database error. The second now waits and finds the import done.
+[*][B]SQLite "database is locked" at start.[/B] When a backup or database tool has the file open, HardcoreBan now waits for it instead of stopping.
+[*]Two servers starting at the same moment on one new shared database both start; the second used to stop with "Duplicate entry".
+[*]A new player reaching two servers on one shared database at the same moment no longer logs a "Deadlock found" error; the save is retried at once.
+[*]An unreadable [FONT=Courier New]pending-writes.bin[/FONT] is moved aside and the log says where, instead of being overwritten.
+[*]An entry under [FONT=Courier New]ranks[/FONT] that is not a section (such as [FONT=Courier New]vip: 5[/FONT]) is reported and ignored instead of silently becoming an empty rank.
+[*][FONT=Courier New]hardcoreban.admin[/FONT] now includes [FONT=Courier New]hardcoreban.revive.item[/FONT], so taking the item revive from players no longer takes it from admins.
+[/LIST]
+
+Full guide: [URL='https://docs.pcx.sh/hardcoreban/']docs.pcx.sh/hardcoreban[/URL]
+Full changelog: [URL='https://github.com/pcxgg/hardcoreban/blob/main/CHANGELOG.md']CHANGELOG.md[/URL]
