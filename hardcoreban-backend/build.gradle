@@ -867,8 +867,10 @@ tasks.register('e2eMatrix') {
 // Each MariaDB is a throwaway plugwright starts and stops itself (a fresh data directory under
 // the environment's generated directory, 127.0.0.1 only, by pid; never the machine's own).
 // -Pe2eProxyDbPort=<port> and -Pe2eProxy1214DbPort=<port> move them. -Pe2eProxyDbExternal uses a
-// MariaDB already listening on that port instead (database, user and password "plugwright";
-// empty the database before each run).
+// MariaDB or MySQL server already listening on that port instead (database, user and password
+// "plugwright"; empty the database before each run). The backends then use the server's MySQL
+// Connector/J and the proxy its bundled MariaDB Connector/J, so a MySQL 8 server there checks
+// that driver against MySQL.
 def velocityVersion = '4.3.1'
 def velocityBuild = 45
 def velocitySha256 = '0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75'
@@ -889,7 +891,10 @@ def replaced = { String text, Map<String, String> changes ->
 def onMariaDb = { String typeLine, int dbPort ->
     [(typeLine): 'type: "mysql"', 'host: "localhost"': 'host: "127.0.0.1"', 'port: 3306': "port: ${dbPort}".toString(),
      'database: "minecraft"': 'database: "plugwright"', 'username: "root"': 'username: "plugwright"',
-     'password: ""': 'password: "plugwright"']
+     'password: ""': 'password: "plugwright"',
+     // MySQL 8 and later (-Pe2eProxyDbExternal on a MySQL server) log new connections of
+     // caching_sha2_password users in without TLS only with the server's RSA key; MariaDB ignores it.
+     'properties: {}': 'properties: { allowPublicKeyRetrieval: "true" }']
 }
 def hardcoreBackendFiles = { files, int dbPort ->
     stageE2eFiles(files)
