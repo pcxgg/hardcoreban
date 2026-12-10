@@ -19,9 +19,12 @@
 
 name: CI
 
+# Every pushed branch is built, so a branch is green before its pull request exists. Only a run
+# on the default branch saves the Gradle cache (see setup-gradle below); a run on any other
+# branch restores it and saves nothing. Tags are left to release.yml.
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
     inputs:
