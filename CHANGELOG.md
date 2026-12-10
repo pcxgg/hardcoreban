@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ban menu on offline-mode Paper and Folia servers: the head of an offline player no longer makes
   the server ask Mojang for a skin each time the menu is drawn, which never finds one and filled
   the log with "Couldn't look up profile properties" (HTTP 429). The heads look the same.
+- Spectator mode with `restore-at: death`: a player whose last death was in a world that is no
+  longer loaded is put back at the hardcore spawn, instead of into that world or, once the world
+  is gone from memory, an error ("World unloaded") that left them a spectator.
 
 ### Changed
 - Ban menu: times left are shown in whole minutes, rounded up ("21h" rather than "20h 59m 22s"),

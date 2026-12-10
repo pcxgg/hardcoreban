@@ -674,7 +674,8 @@ public final class Enforcement implements BanService.Listener {
         } catch (RuntimeException e) {
             return null;
         }
-        if (death == null || death.getWorld() == null || death.getY() < death.getWorld().getMinHeight()) {
+        // isWorldLoaded first: getWorld() throws "World unloaded" once an unloaded world is gone.
+        if (death == null || !death.isWorldLoaded() || death.getY() < death.getWorld().getMinHeight()) {
             return null;
         }
         return death;

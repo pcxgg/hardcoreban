@@ -116,6 +116,21 @@ class SpectatorModeTest extends PluginTestSupport {
     }
 
     @Test
+    void restoreAtDeathUsesTheSpawnWhenTheDeathWorldIsNotLoaded() throws IOException {
+        spectatorMode("death");
+        PlayerMock alice = joined("Alice");
+        awaitSaved();
+        spectatorBan(alice, 60_000);
+        // A world that is not (or no longer) loaded, as after a hardcore world was reset.
+        alice.setLastDeathLocation(new Location(new org.mockbukkit.mockbukkit.world.WorldMock(), 7, 64, 7));
+
+        plugin.enforcement().pardon(alice.getUniqueId(), "test", null);
+        await("the pardon to restore Alice", () -> alice.getGameMode() == GameMode.SURVIVAL);
+
+        assertEquals(world.getSpawnLocation(), alice.getLocation());
+    }
+
+    @Test
     void restoreAtStayLeavesThePlayerWhereTheyAre() throws IOException {
         spectatorMode("stay");
         PlayerMock alice = joined("Alice");
