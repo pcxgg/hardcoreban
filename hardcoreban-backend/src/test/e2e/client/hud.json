@@ -1,5 +1,5 @@
 {
-  "about": "HardcoreBan's empty ban list, action bar and combat and spectator boss bars with the real client: e2eClientSmoke and e2eClientVisual run it after seed.py --hud (no bans). The shots change ShotBot's state in order and end with its death.",
+  "about": "HardcoreBan's empty ban list, action bar and combat and spectator boss bars with the real client: e2eClientSmoke and e2eClientVisual run it after seed.py --hud (no bans). The shots change ShotBot's state in order and end with its death. seed.py --hud sets combat-log.tag-seconds to 60, so the combat countdown shows two digits for the whole shot however slow the machine is (with 15 s it reached 12s or a single digit, and the text moved).",
   "setup": [
     "time set noon",
     "weather clear",
@@ -70,16 +70,16 @@
       "visual": {
         "masks": [
           {
-            "x": 325,
+            "x": 306,
             "y": 3,
-            "width": 55,
+            "width": 36,
             "height": 32,
-            "why": "Seconds in combat count down"
+            "why": "The two digits of the seconds in combat count down (60 s tag, so always two digits)"
           },
           {
-            "x": 380,
+            "x": 200,
             "y": 33,
-            "width": 185,
+            "width": 365,
             "height": 22,
             "why": "The bar empties as the seconds run out"
           }
@@ -100,11 +100,11 @@
       "visual": {
         "masks": [
           {
-            "x": 310,
+            "x": 312,
             "y": 3,
-            "width": 120,
+            "width": 102,
             "height": 32,
-            "why": "The ban counts down to the second"
+            "why": "Minutes and seconds of the ban count down (\"59m 56\")"
           }
         ]
       }

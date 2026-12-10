@@ -77,8 +77,11 @@ def write_config(folder: Path, jar: Path, hud: bool) -> None:
     values = {"lives.enabled": "true", "combat-log.enabled": "true", "service.enabled": "false",
               "displays.boss-bar.enabled": "true"}
     if hud:
+        # A 60 s combat tag keeps the boss bar's countdown at two digits ("5Xs") whenever the
+        # picture is taken; with the default 15 s a slow machine caught "12s" or "9s", the
+        # second moving the whole centred text.
         values.update({"combat-log.include-mobs": "true", "spectator-mode.enabled": "true",
-                       "displays.action-bar.enabled": "true"})
+                       "displays.action-bar.enabled": "true", "combat-log.tag-seconds": "60"})
     else:
         values["grace-period"] = '"7d"'
     for path, value in values.items():
