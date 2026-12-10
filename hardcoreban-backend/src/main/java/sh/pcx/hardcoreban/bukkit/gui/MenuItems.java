@@ -7,6 +7,7 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
+import sh.pcx.hardcoreban.bukkit.platform.PlatformType;
 import sh.pcx.hardcoreban.common.pcxapi.Versions;
 
 /**
@@ -20,7 +21,9 @@ import sh.pcx.hardcoreban.common.pcxapi.Versions;
  * {@code /give}. Older servers have no such component and no such line; there the item flags
  * are used instead. The choice is made by the server's version, not by trying: on an unknown
  * component Paper, Folia and Spigot log an error with a stack trace and return the item
- * unchanged, they do not throw.
+ * unchanged, they do not throw. Paper and Folia put the item's id in front of the text they are
+ * given; Spigot parses the text as it is, so there it starts with the id itself
+ * ({@code minecraft:arrow[...]}).
  *
  * <p>Heads of offline-mode players (version 3 UUIDs, which no Minecraft account has) get their
  * profile the same way, as a component, where the server supports it. Through
@@ -34,6 +37,8 @@ final class MenuItems {
     private static final String HIDDEN = "tooltip_display={hidden_components:[profile,attribute_modifiers]}";
     /** The first Minecraft version with the tooltip_display component. */
     static final String TOOLTIP_DISPLAY_SINCE = "1.21.5";
+    /** Spigot's modifyItemStack wants the item id in front of the components. */
+    private static final boolean ID_FIRST = PlatformType.detect() == PlatformType.SPIGOT;
 
     private MenuItems() {
     }
@@ -50,14 +55,16 @@ final class MenuItems {
      * @param headProfile the id for the head's profile, or null when it has its profile already
      */
     static ItemStack withoutDefaultTooltip(ItemStack stack, UUID headProfile) {
-        return withoutDefaultTooltip(stack, headProfile, minecraftVersion(), MenuItems::modify);
+        return withoutDefaultTooltip(stack, headProfile, minecraftVersion(), ID_FIRST, MenuItems::modify);
     }
 
+    /** @param idFirst whether the text starts with the item's id (Spigot) */
     static ItemStack withoutDefaultTooltip(ItemStack stack, UUID headProfile, String minecraftVersion,
-                                           BiFunction<ItemStack, String, ItemStack> modify) {
+                                           boolean idFirst, BiFunction<ItemStack, String, ItemStack> modify) {
         if (hasTooltipDisplay(minecraftVersion)) {
             try {
-                return modify.apply(stack, components(headProfile));
+                String components = components(headProfile);
+                return modify.apply(stack, idFirst ? stack.getType().getKey() + components : components);
             } catch (RuntimeException | LinkageError e) {
                 // A server or test double without the call: fall back to the item flags.
             }

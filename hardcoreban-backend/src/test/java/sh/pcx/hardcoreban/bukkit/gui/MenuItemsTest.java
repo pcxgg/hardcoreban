@@ -44,7 +44,7 @@ class MenuItemsTest {
     @Test
     void beforeTooltipDisplayExistsTheItemFlagsAreUsedAndNothingIsParsed() {
         // Paper, Folia and Spigot 1.21.4 log an error for every unknown component instead of throwing.
-        ItemStack stack = MenuItems.withoutDefaultTooltip(new ItemStack(Material.ARROW), null, "1.21.4", this::modify);
+        ItemStack stack = MenuItems.withoutDefaultTooltip(new ItemStack(Material.ARROW), null, "1.21.4", false, this::modify);
 
         assertEquals(List.of(), parsed);
         assertEquals(Material.ARROW, stack.getType());
@@ -56,11 +56,20 @@ class MenuItemsTest {
     void fromMinecraft1215TheTooltipDisplayComponentHidesTheLines() {
         for (String version : List.of("1.21.5", "1.21.11", "26.3")) {
             parsed.clear();
-            ItemStack stack = MenuItems.withoutDefaultTooltip(new ItemStack(Material.ARROW), null, version, this::modify);
+            ItemStack stack = MenuItems.withoutDefaultTooltip(new ItemStack(Material.ARROW), null, version, false, this::modify);
 
             assertEquals(List.of("[tooltip_display={hidden_components:[profile,attribute_modifiers]}]"), parsed, version);
             assertEquals(Material.DIAMOND, stack.getType(), "the modified stack is the one used");
         }
+    }
+
+    @Test
+    void onSpigotTheTextStartsWithTheItemId() {
+        // Spigot parses the text as a whole item; Paper and Folia put the id in front themselves.
+        MenuItems.withoutDefaultTooltip(new ItemStack(Material.ARROW), null, "26.3", true, this::modify);
+
+        assertEquals(List.of("minecraft:arrow[tooltip_display={hidden_components:[profile,attribute_modifiers]}]"),
+                parsed);
     }
 
     @Test
@@ -71,7 +80,7 @@ class MenuItemsTest {
         assertFalse(MenuItems.profileAsComponent(ACCOUNT, "26.3"), "a real account's skin is looked up");
         assertFalse(MenuItems.profileAsComponent(null, "26.3"));
 
-        MenuItems.withoutDefaultTooltip(new ItemStack(Material.PLAYER_HEAD), OFFLINE, "26.3", this::modify);
+        MenuItems.withoutDefaultTooltip(new ItemStack(Material.PLAYER_HEAD), OFFLINE, "26.3", false, this::modify);
         long most = OFFLINE.getMostSignificantBits();
         long least = OFFLINE.getLeastSignificantBits();
         assertEquals(List.of("[profile={id:[I;" + (int) (most >> 32) + "," + (int) most + "," + (int) (least >> 32)
@@ -88,7 +97,7 @@ class MenuItemsTest {
 
     @Test
     void whenTheComponentCannotBeSetTheHeadStillGetsItsProfile() {
-        ItemStack stack = MenuItems.withoutDefaultTooltip(new ItemStack(Material.PLAYER_HEAD), OFFLINE, "26.3",
+        ItemStack stack = MenuItems.withoutDefaultTooltip(new ItemStack(Material.PLAYER_HEAD), OFFLINE, "26.3", false,
                 (item, components) -> {
                     throw new UnsupportedOperationException("no modifyItemStack here");
                 });
