@@ -113,10 +113,11 @@ tasks.named('shadowJar', ShadowJar) {
     }
 }
 
-// The driver's source, published next to the jar on every release (LGPL-2.1 section 4).
+// The driver's source, published next to the jar on every release (LGPL-2.1 section 4). A
+// directory of its own: a Copy into build/libs would claim the jars there as its output too.
 def driverSources = tasks.register('driverSources', Copy) {
     from configurations.bundledDriverSources
-    into layout.buildDirectory.dir('libs')
+    into layout.buildDirectory.dir('driver-source')
 }
 
 tasks.named('jar') {

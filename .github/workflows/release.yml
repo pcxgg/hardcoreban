@@ -91,12 +91,12 @@ jobs:
           fi
 
       # The Velocity jar carries MariaDB Connector/J (LGPL-2.1) unmodified; its source is published
-      # from the same place as the jar (LGPL-2.1 section 4). `build` puts it next to the jars.
+      # from the same place as the jar (LGPL-2.1 section 4). `build` puts it in build/driver-source.
       - name: Find the bundled driver's source
         id: driver
         run: |
           set -euo pipefail
-          SOURCES="$(ls hardcoreban-velocity/build/libs/mariadb-java-client-*-sources.jar)"
+          SOURCES="$(ls hardcoreban-velocity/build/driver-source/mariadb-java-client-*-sources.jar)"
           echo "sources=$SOURCES" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
