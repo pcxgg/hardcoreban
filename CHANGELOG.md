@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ("Ban de <player>") so 16-character names fit.
 - Ban menu: a permanent ban shows grey "Permanent ban" panes where the extend and shorten
   buttons are, saying why they are missing, instead of empty slots.
+- Ban menu on Minecraft 1.21.1 to 1.21.4: drawing a menu no longer logs an error with a stack
+  trace for every button ("Exception modifying ItemStack"). The game's own tooltip lines are
+  hidden with item flags there, as the server has no `tooltip_display` component.
+- Ban menu on offline-mode Paper and Folia servers: the head of an offline player no longer makes
+  the server ask Mojang for a skin each time the menu is drawn, which never finds one and filled
+  the log with "Couldn't look up profile properties" (HTTP 429). The heads look the same.
 
 ### Changed
 - Ban menu: the extend and shorten buttons say when the ban would end after the click, or that

@@ -168,12 +168,18 @@ public final class AdminGui implements Listener {
     private ItemStack banItem(Ban ban, String loreKey) {
         ItemStack head = new ItemStack(Material.PLAYER_HEAD);
         ItemMeta meta = head.getItemMeta();
+        UUID componentProfile = null;
         if (meta instanceof SkullMeta skull && !plugin.bedrock().isBedrock(ban.uuid())) {
-            try {
-                // A profile by UUID only: no name validation and no lookup by name.
-                skull.setOwnerProfile(Bukkit.createPlayerProfile(ban.uuid()));
-            } catch (RuntimeException e) {
-                plugin.log().debug("No head for " + ban.name() + ": " + e);
+            if (MenuItems.profileAsComponent(ban.uuid())) {
+                // An offline-mode id: set as a component below, so the server never looks it up.
+                componentProfile = ban.uuid();
+            } else {
+                try {
+                    // A profile by UUID only: no name validation and no lookup by name.
+                    skull.setOwnerProfile(Bukkit.createPlayerProfile(ban.uuid()));
+                } catch (RuntimeException e) {
+                    plugin.log().debug("No head for " + ban.name() + ": " + e);
+                }
             }
         }
         Map<String, String> placeholders = new java.util.LinkedHashMap<>(
@@ -184,7 +190,7 @@ public final class AdminGui implements Listener {
         // those lines rather than repeating "death" as the issuer and showing an empty reason.
         decorate(meta, "gui-ban-name", Enforcement.automatic(ban) ? loreKey + "-auto" : loreKey, placeholders);
         head.setItemMeta(meta);
-        return MenuItems.withoutDefaultTooltip(head);
+        return MenuItems.withoutDefaultTooltip(head, componentProfile);
     }
 
     private ItemStack item(Material material, String key, Map<String, String> placeholders) {
