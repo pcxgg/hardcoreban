@@ -1,11 +1,11 @@
 version: 2
 updates:
-  # Actions in .github/workflows/*.yml and the bootstrap-forks composite action. Every action is
+  # Actions in .github/workflows/*.yml and the mockbukkit-from-source composite action. Every action is
   # pinned to a commit SHA with the version in a comment; Dependabot updates both.
   - package-ecosystem: github-actions
     directories:
       - "/"
-      - "/.github/actions/bootstrap-forks"
+      - "/.github/actions/mockbukkit-from-source"
     schedule:
       interval: weekly
 

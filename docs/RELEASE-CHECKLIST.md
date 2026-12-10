@@ -61,9 +61,9 @@ release, and note anything you skipped in the release notes. Task names are unde
       when there is nothing to say; `/hcb changelog`, `/hcb language download <code>` and
       `/hcb report` (only `confirm` sends) work against api.pcx.sh. With `service.enabled: false`
       nothing reaches the service. (The e2e servers only ever reach a local stand-in.)
-- [ ] **GitHub.** The CI workflow and the bootstrap-forks action go green on the release commit:
-      `build` (with the test kit, cloned with the `PLUGWRIGHT_KIT_KEY` deploy key) and
-      `build-without-test-kit`. A "Test kit skipped" notice on `build` means the secret is missing.
+- [ ] **GitHub.** The CI workflow goes green on the release commit: `build` (with the test kit
+      from repo.pcx.sh, read with the `PCX_REPO_TOKEN` secret) and `build-without-test-kit`. A
+      "Test kit skipped" notice on `build` means the secret is missing.
 
 ## Publishing
 
