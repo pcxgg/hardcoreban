@@ -55,6 +55,7 @@ public final class AdminGui implements Listener {
     static final int SLOT_EXTEND_FIRST = 15;
     /** Characters of a ban reason per lore line. */
     static final int REASON_WIDTH = 36;
+    private static final long MINUTE = 60_000L;
 
     /** The list of bans. {@code shown} holds the ban in each slot when the page was drawn. */
     static final class ListMenu implements InventoryHolder {
@@ -156,9 +157,9 @@ public final class AdminGui implements Listener {
             long shortened = remaining - steps.get(i);
             inventory.setItem(SLOT_SHORTEN_FIRST - i, item(Material.LIME_STAINED_GLASS_PANE,
                     shortened > 0 ? "gui-shorten" : "gui-shorten-ends", Messages.placeholders("step", step,
-                            "after", plugin.messages().duration(Math.max(0, shortened)))));
+                            "after", timeLeft(Math.max(0, shortened)))));
             inventory.setItem(SLOT_EXTEND_FIRST + i, item(Material.RED_STAINED_GLASS_PANE, "gui-extend",
-                    Messages.placeholders("step", step, "after", plugin.messages().duration(remaining + steps.get(i)))));
+                    Messages.placeholders("step", step, "after", timeLeft(remaining + steps.get(i)))));
         }
         inventory.setItem(SLOT_HISTORY, item(Material.BOOK, "gui-history", Map.of()));
         inventory.setItem(SLOT_BACK, item(Material.ARROW, "gui-back", Map.of()));
@@ -185,12 +186,24 @@ public final class AdminGui implements Listener {
         Map<String, String> placeholders = new java.util.LinkedHashMap<>(
                 plugin.enforcement().banPlaceholders(ban));
         placeholders.put("player", ban.name());
+        placeholders.put("time", timeLeft(ban.remainingMillis(plugin.service().now())));
         placeholders.put("duration", plugin.messages().duration(ban.durationMillis()));
         // A death or combat-log ban has no issuer and no reason of its own: its lore leaves out
         // those lines rather than repeating "death" as the issuer and showing an empty reason.
         decorate(meta, "gui-ban-name", Enforcement.automatic(ban) ? loreKey + "-auto" : loreKey, placeholders);
         head.setItemMeta(meta);
         return MenuItems.withoutDefaultTooltip(head, componentProfile);
+    }
+
+    /**
+     * A time left as a menu shows it. A menu is drawn once and does not count down, so it shows
+     * whole minutes, rounded up ("20h 59m 22s" reads "21h"), and seconds only under a minute.
+     */
+    String timeLeft(long millis) {
+        if (millis != Ban.PERMANENT && millis > MINUTE) {
+            millis = (millis + MINUTE - 1) / MINUTE * MINUTE;
+        }
+        return plugin.messages().duration(millis);
     }
 
     private ItemStack item(Material material, String key, Map<String, String> placeholders) {

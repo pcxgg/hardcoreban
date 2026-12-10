@@ -153,6 +153,26 @@ class AdminGuiTest extends PluginTestSupport {
     }
 
     @Test
+    void aMenuShowsTimesInWholeMinutesSinceItDoesNotCountDown() {
+        banFor("Steve", plugin.service().now() + 2 * HOUR + 30 * 60_000L + 30_000L, BanSource.DEATH, null, "death");
+        openMenu("hcb gui");
+        assertEquals("Time left: 2h 31m", lore(top().getItem(0)).get(0));
+
+        click(0);
+        assertEquals("Time left: 2h 31m", lore(top().getItem(AdminGui.SLOT_HEAD)).get(0));
+        assertEquals("Length: 2h 30m 30s", lore(top().getItem(AdminGui.SLOT_HEAD)).get(1), "the length is exact");
+        assertEquals(List.of("It then ends in 3h 31m"), lore(top().getItem(AdminGui.SLOT_EXTEND_FIRST)));
+        assertEquals(List.of("It then ends in 1h 31m"), lore(top().getItem(AdminGui.SLOT_SHORTEN_FIRST)));
+    }
+
+    @Test
+    void underAMinuteAMenuShowsSeconds() {
+        banFor("Steve", plugin.service().now() + 40_000L, BanSource.DEATH, null, "death");
+        openMenu("hcb gui");
+        assertTrue(lore(top().getItem(0)).get(0).matches("Time left: (3[0-9]|40)s"), lore(top().getItem(0)).get(0));
+    }
+
+    @Test
     void aPermanentBanSaysWhyItHasNoStepButtons() {
         banFor("Lena", Ban.PERMANENT, BanSource.DEATH, null, "death");
         openMenu("hcb gui");

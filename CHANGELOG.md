@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the log with "Couldn't look up profile properties" (HTTP 429). The heads look the same.
 
 ### Changed
+- Ban menu: times left are shown in whole minutes, rounded up ("21h" rather than "20h 59m 22s"),
+  and in seconds only under a minute. The menu is drawn once and does not count down, so seconds
+  in it were out of date as soon as it opened. Chat, kick screens and the boss bars still count
+  to the second.
 - Ban menu: the extend and shorten buttons say when the ban would end after the click, or that
   it would end at once; the history button says the history is shown in the chat; the empty list
   says which players appear there.
