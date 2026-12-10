@@ -8,13 +8,29 @@ plugins {
 // The Velocity plugin: keeps banned players off the hardcore backend servers, reading the
 // ban list from the MySQL/MariaDB database the backend servers write.
 //
-// Velocity ships no JDBC driver, no HikariCP and no SnakeYAML for plugins, so all three are
-// shaded and relocated into the jar (sh.pcx.hardcoreban.lib.*). Relocation also rewrites the
-// driver class name literal in common's DataSources, so the pool loads the relocated driver.
+// Velocity ships no JDBC driver, no HikariCP and no SnakeYAML for plugins. HikariCP and SnakeYAML
+// (Apache-2.0) are shaded and relocated into the jar (sh.pcx.hardcoreban.lib.*). The JDBC driver is
+// MariaDB Connector/J (LGPL-2.1-or-later), which talks to MySQL and MariaDB servers: it is NOT
+// merged or relocated but carried unmodified as a jar of its own, META-INF/libraries/<jar>, which
+// JdbcDriverLoader copies out and loads in a class loader of its own (or the owner's replacement
+// from plugins/hardcoreban-velocity/driver/), so the LGPL's right to replace the library holds.
+// MySQL Connector/J (GPLv2) is never shipped.
 
 repositories {
     mavenCentral()
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+
+configurations {
+    // The JDBC driver carried as a nested jar, and its source for the release (LGPL-2.1 section 4).
+    bundledDriver {
+        canBeConsumed = false
+        transitive = false
+    }
+    bundledDriverSources {
+        canBeConsumed = false
+        transitive = false
+    }
 }
 
 dependencies {
@@ -23,8 +39,9 @@ dependencies {
     annotationProcessor libs.velocity.api
 
     implementation project(':hardcoreban-common')
-    implementation libs.mysql
     implementation libs.snakeyaml
+    bundledDriver libs.mariadb
+    bundledDriverSources(variantOf(libs.mariadb) { classifier('sources') })
 
     testImplementation libs.velocity.api
     // The test kit's config contract (the common module's testFixtures).
@@ -35,24 +52,30 @@ dependencies {
     testRuntimeOnly libs.sqlite
 }
 
+def bundledDriverJar = providers.provider { configurations.bundledDriver.singleFile.name }
+
 // @Plugin(version = ...) needs a compile-time constant: generated from the project version,
 // so the proxy never reports a stale hard-coded version.
 def generatedConstantsDir = layout.buildDirectory.dir('generated/sources/build-constants')
 def generateBuildConstants = tasks.register('generateBuildConstants') {
     def projectVersion = project.version.toString()
     inputs.property('version', projectVersion)
+    inputs.property('driverJar', bundledDriverJar)
     outputs.dir(generatedConstantsDir)
     doLast {
         def target = generatedConstantsDir.get().file('sh/pcx/hardcoreban/velocity/BuildConstants.java').asFile
         target.parentFile.mkdirs()
+        def driverJar = inputs.properties.driverJar
         target.text = """package sh.pcx.hardcoreban.velocity;
 
-/** Generated at build time from the Gradle project version; do not edit. */
+/** Generated at build time from the Gradle project; do not edit. */
 final class BuildConstants {
     private BuildConstants() {
     }
 
     static final String VERSION = "${projectVersion}";
+    /** The JDBC driver jar carried in META-INF/libraries/. */
+    static final String DRIVER_JAR = "${driverJar}";
 }
 """
     }
@@ -62,23 +85,36 @@ sourceSets.main.java.srcDir(generateBuildConstants.map { generatedConstantsDir }
 tasks.named('test') {
     // sqlite-jdbc loads its native library through System.load.
     jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // JdbcDriverLoaderTest loads the real bundled driver jar; with HARDCOREBAN_TEST_MYSQL_URL set it
+    // also runs the storage contract through it against that server.
+    def driverJar = configurations.bundledDriver
+    inputs.files(driverJar)
+    inputs.property('mysqlUrlSet', providers.environmentVariable('HARDCOREBAN_TEST_MYSQL_URL').isPresent())
+    jvmArgumentProviders.add({ ["-Dhardcoreban.test.driverJar=${driverJar.singleFile.absolutePath}".toString()] }
+            as CommandLineArgumentProvider)
 }
 
 tasks.named('shadowJar', ShadowJar) {
     archiveBaseName = 'HardcoreBan-Velocity'
     archiveClassifier = ''
     dependencies {
-        // Velocity provides SLF4J. protobuf is only used by the MySQL X DevAPI, never by JDBC.
+        // Velocity provides SLF4J.
         exclude(dependency('org.slf4j:slf4j-api'))
-        exclude(dependency('com.google.protobuf:protobuf-java'))
     }
     relocate 'com.zaxxer.hikari', 'sh.pcx.hardcoreban.lib.hikari'
-    relocate 'com.mysql', 'sh.pcx.hardcoreban.lib.mysql'
     relocate 'org.yaml.snakeyaml', 'sh.pcx.hardcoreban.lib.snakeyaml'
     mergeServiceFiles()
-    // INFO_BIN / INFO_SRC: build notes of the MySQL driver; CONTRIBUTING.md: its contribution guide.
-    exclude 'META-INF/maven/**', 'module-info.class', 'META-INF/versions/*/module-info.class', 'INFO_BIN', 'INFO_SRC',
-            'CONTRIBUTING.md'
+    exclude 'META-INF/maven/**', 'module-info.class', 'META-INF/versions/*/module-info.class'
+    // The driver, byte for byte as published (the shaded-jar check compares it with the artifact).
+    from(project.configurations.bundledDriver) {
+        into 'META-INF/libraries'
+    }
+}
+
+// The driver's source, published next to the jar on every release (LGPL-2.1 section 4).
+def driverSources = tasks.register('driverSources', Copy) {
+    from configurations.bundledDriverSources
+    into layout.buildDirectory.dir('libs')
 }
 
 tasks.named('jar') {
@@ -86,6 +122,6 @@ tasks.named('jar') {
 }
 
 tasks.named('assemble') {
-    dependsOn tasks.named('shadowJar')
+    dependsOn tasks.named('shadowJar'), driverSources
 }
-rootProject.verifyShadedJar(project, [relocated: ['com/zaxxer/hikari', 'com/mysql', 'org/yaml/snakeyaml']])
+rootProject.verifyShadedJar(project, [relocated: ['com/zaxxer/hikari', 'org/yaml/snakeyaml']])

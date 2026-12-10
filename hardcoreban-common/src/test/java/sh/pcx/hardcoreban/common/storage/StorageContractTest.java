@@ -48,7 +48,7 @@ abstract class StorageContractTest extends StorageContract {
     static final UUID DAVE = UUID.fromString("00000000-0000-0000-0000-00000000000d");
 
     long count(String table, String where) throws Exception {
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "test");
+        try (HikariDataSource source = adminSource();
              Connection connection = source.getConnection();
              Statement statement = connection.createStatement();
              ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM " + table
@@ -447,7 +447,7 @@ abstract class StorageContractTest extends StorageContract {
 
     Connection rawConnection() throws Exception {
         if (connection == null) {
-            rawSource = DataSources.create(settings, dataFolder, "raw");
+            rawSource = adminSource();
             connection = rawSource.getConnection();
         }
         return connection;

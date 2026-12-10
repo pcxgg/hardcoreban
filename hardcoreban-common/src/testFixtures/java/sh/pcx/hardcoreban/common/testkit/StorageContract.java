@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import com.zaxxer.hikari.HikariDataSource;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -77,9 +78,23 @@ public abstract class StorageContract {
 
     /** A storage handle on {@link #settings}, closed after the test; not yet initialised. */
     protected SqlBanStorage open(boolean readOnly) {
-        SqlBanStorage storage = new SqlBanStorage(settings, dataFolder, readOnly, infos::add);
+        SqlBanStorage storage = new SqlBanStorage(settings, dataFolder, readOnly, infos::add, driver());
         opened.add(storage);
         return storage;
+    }
+
+    /**
+     * The MySQL/MariaDB driver every storage handle and admin connection here uses; null (the
+     * default) finds the server's by name. Override to run the contract through a driver loaded
+     * on its own, as the Velocity plugin does with the one it bundles.
+     */
+    protected Driver driver() {
+        return null;
+    }
+
+    /** A pool on {@link #settings} for the test's own queries, through {@link #driver()}; close it. */
+    protected HikariDataSource adminSource() throws StorageException {
+        return DataSources.create(settings, dataFolder, "test-admin", driver());
     }
 
     /** A writing storage handle, initialised (migrated). */
@@ -91,7 +106,7 @@ public abstract class StorageContract {
 
     /** Runs {@code sql} on a fresh connection. */
     protected void execute(String... sql) throws StorageException, SQLException {
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "test-admin");
+        try (HikariDataSource source = adminSource();
              Connection connection = source.getConnection();
              Statement statement = connection.createStatement()) {
             for (String line : sql) {
@@ -101,7 +116,7 @@ public abstract class StorageContract {
     }
 
     protected int schemaVersion() throws StorageException, SQLException {
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "test-admin");
+        try (HikariDataSource source = adminSource();
              Connection connection = source.getConnection()) {
             return Migrations.currentVersion(connection, settings.tablePrefix());
         }
@@ -113,7 +128,7 @@ public abstract class StorageContract {
                 ? "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()"
                 : "SELECT name FROM sqlite_master WHERE type = 'table'";
         List<String> found = new ArrayList<>();
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "test-admin");
+        try (HikariDataSource source = adminSource();
              Connection connection = source.getConnection();
              Statement statement = connection.createStatement();
              ResultSet rows = statement.executeQuery(query)) {
@@ -198,7 +213,7 @@ public abstract class StorageContract {
     public void everyStepCanRunAgainAfterItWasApplied() throws Exception {
         writer().close();
         SqlDialect dialect = DataSources.dialect(settings);
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "test-admin");
+        try (HikariDataSource source = adminSource();
              Connection connection = source.getConnection()) {
             for (Migrations.Step step : Migrations.STEPS) {
                 try {
@@ -227,7 +242,7 @@ public abstract class StorageContract {
         steps.add(new Migrations.Step(broken, "broken", (connection, dialect, prefix) -> {
             throw new SQLException("boom");
         }));
-        try (HikariDataSource source = DataSources.create(settings, dataFolder, "test-admin");
+        try (HikariDataSource source = adminSource();
              Connection connection = source.getConnection()) {
             assertThrows(SQLException.class, () -> Migrations.migrate(connection, DataSources.dialect(settings),
                     settings.tablePrefix(), steps, 0));

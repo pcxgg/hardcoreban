@@ -3,6 +3,7 @@ package sh.pcx.hardcoreban.common.storage;
 import com.zaxxer.hikari.HikariDataSource;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -37,6 +38,7 @@ public final class SqlBanStorage implements BanStorage {
     private final SqlDialect dialect;
     private final boolean readOnly;
     private final Consumer<String> info;
+    private final Driver driver;
     private final String active;
     private final String history;
     private final String players;
@@ -50,7 +52,17 @@ public final class SqlBanStorage implements BanStorage {
      * @param info     receives one-line progress messages (migration results)
      */
     public SqlBanStorage(StorageSettings settings, Path dataFolder, boolean readOnly, Consumer<String> info) {
+        this(settings, dataFolder, readOnly, info, null);
+    }
+
+    /**
+     * @param driver the MySQL/MariaDB driver to use, loaded by the caller (the Velocity plugin's
+     *               bundled one); null uses the server's, found by name
+     */
+    public SqlBanStorage(StorageSettings settings, Path dataFolder, boolean readOnly, Consumer<String> info,
+                         Driver driver) {
         this.settings = settings;
+        this.driver = driver;
         this.dataFolder = dataFolder;
         this.dialect = DataSources.dialect(settings);
         this.readOnly = readOnly;
@@ -64,7 +76,7 @@ public final class SqlBanStorage implements BanStorage {
     @Override
     public synchronized void init() throws StorageException {
         close();
-        HikariDataSource created = DataSources.create(settings, dataFolder, "HardcoreBan");
+        HikariDataSource created = DataSources.create(settings, dataFolder, "HardcoreBan", driver);
         try (Connection connection = created.getConnection()) {
             if (readOnly) {
                 int version = Migrations.currentVersion(connection, settings.tablePrefix());

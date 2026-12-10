@@ -6,11 +6,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.function.Predicate;
 import sh.pcx.hardcoreban.common.config.StorageSettings;
 import sh.pcx.hardcoreban.common.config.StorageType;
@@ -18,14 +20,14 @@ import sh.pcx.hardcoreban.common.config.StorageType;
 /** Builds the HikariCP pool for a {@link StorageSettings}. */
 public final class DataSources {
 
-    // Plain literals on purpose: the Velocity jar shades and relocates the MySQL driver, and
-    // the relocation rewrites these constants along with the classes. Spigot, Paper and Folia
-    // provide the drivers themselves, so nothing is relocated there.
+    // Plain literals: Spigot, Paper and Folia provide the drivers themselves. The Velocity jar
+    // bundles MariaDB Connector/J unmodified, as a jar of its own that it loads in a class loader
+    // of its own, and passes the driver in (create with a Driver).
     static final String MYSQL_DRIVER = "com.mysql.cj.jdbc.Driver";
     static final String MARIADB_DRIVER = "org.mariadb.jdbc.Driver";
     static final String LEGACY_MYSQL_DRIVER = "com.mysql.jdbc.Driver";
     /** The drivers storage type mysql can use, in the order they are tried. */
-    static final List<String> MYSQL_DRIVERS = List.of(MYSQL_DRIVER, MARIADB_DRIVER, LEGACY_MYSQL_DRIVER);
+    public static final List<String> MYSQL_DRIVERS = List.of(MYSQL_DRIVER, MARIADB_DRIVER, LEGACY_MYSQL_DRIVER);
     private static final String SQLITE_DRIVER = "org.sqlite.JDBC";
 
     /** How long a SQLite statement waits for a lock another connection holds. */
@@ -46,12 +48,27 @@ public final class DataSources {
      */
     public static HikariDataSource create(StorageSettings settings, Path dataFolder, String poolName)
             throws StorageException {
-        return create(settings, dataFolder, poolName, driverLoaders());
+        return create(settings, dataFolder, poolName, driverLoaders(), null);
+    }
+
+    /**
+     * {@link #create(StorageSettings, Path, String)} for storage type mysql with a driver the caller
+     * loaded itself, as the Velocity plugin does with the MariaDB driver it bundles in a class
+     * loader of its own. Null looks for one on the server, as the method without it does.
+     */
+    public static HikariDataSource create(StorageSettings settings, Path dataFolder, String poolName,
+                                          Driver bundled) throws StorageException {
+        return create(settings, dataFolder, poolName, driverLoaders(), bundled);
     }
 
     /** {@link #create(StorageSettings, Path, String)} with the class loaders to find a MySQL driver in. */
     static HikariDataSource create(StorageSettings settings, Path dataFolder, String poolName,
                                    List<ClassLoader> driverLoaders) throws StorageException {
+        return create(settings, dataFolder, poolName, driverLoaders, null);
+    }
+
+    private static HikariDataSource create(StorageSettings settings, Path dataFolder, String poolName,
+                                           List<ClassLoader> driverLoaders, Driver bundled) throws StorageException {
         HikariConfig config = new HikariConfig();
         config.setPoolName(poolName);
         config.setConnectionTimeout(settings.connectionTimeoutMs());
@@ -83,16 +100,22 @@ public final class DataSources {
             case MYSQL -> {
                 // The driver is picked here, by name, from what the server ships: the relocated
                 // HikariCP then loads that class itself instead of asking DriverManager, and a
-                // server without one gets a message that says what to do.
-                String driver = mysqlDriver(loadable(driverLoaders));
-                if (driver == null) {
+                // server without one gets a message that says what to do. A proxy passes the
+                // driver it loaded itself (bundled), which no class loader here can see.
+                String driverName = bundled != null ? bundled.getClass().getName() : mysqlDriver(loadable(driverLoaders));
+                if (driverName == null) {
                     throw new StorageException(noMysqlDriverMessage());
                 }
-                boolean mariadb = driver.equals(MARIADB_DRIVER);
-                config.setDriverClassName(driver);
-                // MariaDB's driver takes jdbc:mysql: only with an extra option; it speaks to MySQL too.
-                config.setJdbcUrl((mariadb ? "jdbc:mariadb://" : "jdbc:mysql://") + settings.host() + ":"
-                        + settings.port() + "/" + settings.database());
+                String url = mysqlUrl(driverName, settings);
+                Properties properties = mysqlProperties(driverName, settings);
+                if (bundled != null) {
+                    config.setDataSource(new DriverDataSource(bundled, url, properties));
+                } else {
+                    config.setDriverClassName(driverName);
+                    config.setJdbcUrl(url);
+                    config.setDataSourceProperties(properties);
+                }
+                // HikariCP passes these to the driver, or to the data source's getConnection.
                 config.setUsername(settings.username());
                 config.setPassword(settings.password());
                 // A ban plugin issues a handful of queries a minute: a small pool that may
@@ -100,17 +123,6 @@ public final class DataSources {
                 config.setMaximumPoolSize(settings.poolSize());
                 config.setMinimumIdle(1);
                 config.setKeepaliveTime(120_000);
-                // Encrypted without certificate checks when ssl is on; MariaDB's driver names the
-                // same modes differently.
-                config.addDataSourceProperty("sslMode", mariadb ? (settings.ssl() ? "trust" : "disable")
-                        : (settings.ssl() ? "REQUIRED" : "DISABLED"));
-                config.addDataSourceProperty("characterEncoding", "UTF-8");
-                config.addDataSourceProperty("connectTimeout", String.valueOf(settings.connectionTimeoutMs()));
-                config.addDataSourceProperty("socketTimeout", "30000");
-                // User-supplied properties win over the defaults above.
-                for (Map.Entry<String, String> property : settings.properties().entrySet()) {
-                    config.addDataSourceProperty(property.getKey(), property.getValue());
-                }
             }
             case NONE -> throw new StorageException("No storage is configured");
         }
@@ -134,6 +146,35 @@ public final class DataSources {
             }
         }
         return source;
+    }
+
+    /** The JDBC URL for {@code driver}: MariaDB's driver takes jdbc:mysql: only with an extra option. */
+    static String mysqlUrl(String driver, StorageSettings settings) {
+        return (isMariadb(driver) ? "jdbc:mariadb://" : "jdbc:mysql://") + settings.host() + ":" + settings.port()
+                + "/" + settings.database();
+    }
+
+    /**
+     * The connection properties for {@code driver}: encrypted without certificate checks when ssl
+     * is on (MariaDB's driver names the same modes differently), UTF-8, the time-outs, then the
+     * owner's own {@code storage.mysql.properties}, which win.
+     */
+    static Properties mysqlProperties(String driver, StorageSettings settings) {
+        boolean mariadb = isMariadb(driver);
+        Properties properties = new Properties();
+        properties.setProperty("sslMode", mariadb ? (settings.ssl() ? "trust" : "disable")
+                : (settings.ssl() ? "REQUIRED" : "DISABLED"));
+        properties.setProperty("characterEncoding", "UTF-8");
+        properties.setProperty("connectTimeout", String.valueOf(settings.connectionTimeoutMs()));
+        properties.setProperty("socketTimeout", "30000");
+        for (Map.Entry<String, String> property : settings.properties().entrySet()) {
+            properties.setProperty(property.getKey(), property.getValue());
+        }
+        return properties;
+    }
+
+    static boolean isMariadb(String driver) {
+        return driver.equals(MARIADB_DRIVER);
     }
 
     /** What to tell the owner when the server has none of {@link #MYSQL_DRIVERS}. */

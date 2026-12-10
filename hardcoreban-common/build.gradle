@@ -27,6 +27,8 @@ dependencies {
     // MySQL/MariaDB tests run only when HARDCOREBAN_TEST_MYSQL_URL points at a real server.
     testRuntimeOnly libs.sqlite
     testRuntimeOnly libs.mysql
+    // MariadbDriverStorageTest hands MariaDB Connector/J in as a driver instance, as the proxy does.
+    testRuntimeOnly libs.mariadb
     testRuntimeOnly libs.slf4j.nop
 }
 

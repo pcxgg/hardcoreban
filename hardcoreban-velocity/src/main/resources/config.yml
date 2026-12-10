@@ -61,6 +61,9 @@ storage:
     # Extra JDBC driver properties, for example:
     #   properties:
     #     serverTimezone: "UTC"
+    # MySQL 8 and later with ssl: false needs allowPublicKeyRetrieval: "true" here.
+    # The driver is the bundled MariaDB Connector/J; a driver jar in
+    # plugins/hardcoreban-velocity/driver/ is used instead.
     properties: {}
   pool:
     # Connections kept open to MySQL/MariaDB.

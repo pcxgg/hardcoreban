@@ -20,6 +20,7 @@ import sh.pcx.hardcoreban.common.config.StorageSettings;
 import sh.pcx.hardcoreban.common.config.StorageType;
 import sh.pcx.hardcoreban.common.service.BanService;
 import sh.pcx.hardcoreban.common.service.StorageThread;
+import sh.pcx.hardcoreban.common.storage.BanStorage;
 import sh.pcx.hardcoreban.common.storage.SqlBanStorage;
 import sh.pcx.hardcoreban.common.storage.UnavailableStorage;
 
@@ -62,6 +63,8 @@ public final class HardcoreBanVelocity {
     private volatile ProxySettings settings;
     private volatile BanService service;
     private StorageThread storageThread;
+    /** The JDBC driver and its class loader while storage type is mysql. */
+    private JdbcDriverLoader.Loaded driver;
     /** False while running on stand-in defaults because config.yml could not be read. */
     private volatile boolean storageKnown = true;
 
@@ -111,8 +114,20 @@ public final class HardcoreBanVelocity {
             service = bans;
         } else if (storage.type() == StorageType.MYSQL) {
             storageThread = new StorageThread("HardcoreBan-storage");
+            BanStorage bansStorage;
+            try {
+                // Velocity ships no JDBC driver: the plugin bundles MariaDB Connector/J as a jar
+                // of its own, or uses the one the owner put in driver/.
+                driver = JdbcDriverLoader.load(dataDirectory, HardcoreBanVelocity.class.getClassLoader(),
+                        BuildConstants.DRIVER_JAR, logger::warn);
+                logger.info(driver.describe());
+                bansStorage = new SqlBanStorage(storage, dataDirectory, true, log::info, driver.driver());
+            } catch (IOException | RuntimeException | LinkageError e) {
+                logger.error("No JDBC driver could be loaded, so the ban list cannot be read: {}", e.toString());
+                bansStorage = new UnavailableStorage("no JDBC driver could be loaded: " + e.getMessage());
+            }
             BanService bans = new BanService(
-                    new SqlBanStorage(storage, dataDirectory, true, log::info),
+                    bansStorage,
                     storageThread,
                     System::currentTimeMillis,
                     log,
@@ -150,6 +165,14 @@ public final class HardcoreBanVelocity {
             service.close();
         }
         storageThread = null;
+        if (driver != null) {
+            try {
+                driver.close();
+            } catch (IOException e) {
+                logger.warn("Could not close the JDBC driver's class loader: {}", e.getMessage());
+            }
+            driver = null;
+        }
     }
 
     /** Re-reads config.yml. Everything but the storage section applies at once. */
