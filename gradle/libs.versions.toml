@@ -26,7 +26,8 @@ adventure-platform = "4.4.1"
 adventure-spigot = "4.21.0"
 # Paper API for the TEST classpath: the newest server, which is what MockBukkit 26.3 mocks.
 paper-test = "26.3.build.181-stable"
-# pcxgg fork of MockBukkit for Minecraft 26.3; mavenLocal only (see bootstrap-forks).
+# pcxgg fork of MockBukkit for Minecraft 26.3: repo.pcx.sh/private, or mavenLocal without a token
+# (see settings.gradle and .github/actions/mockbukkit-from-source).
 mockbukkit = "4.118.0-pcx.1"
 # Velocity API the Velocity plugin compiles against: the OLDEST supported proxy (3.4.0), on purpose,
 # for the same reason as paper above. Newer releases exist (3.5.1, 4.x) but are held back: 3.5.1
@@ -51,8 +52,9 @@ snakeyaml = "2.7"
 slf4j = "2.0.20"
 junit = "6.1.3"
 shadow = "9.6.1"
-# pcxgg fork of plugwright, the test kit (bots on Minecraft 26.3); mavenLocal only, loaded by
-# hardcoreban-backend/build.gradle unless -PtestKit=false.
+# pcxgg fork of plugwright, the test kit (bots on Minecraft 26.3), private: repo.pcx.sh/private with
+# a read token (or a live checkout, -PplugwrightKitDir); loaded by hardcoreban-backend/build.gradle
+# when there is one, unless -PtestKit=false. The e2e runner's tarball has the same version.
 plugwright = "3.2.0-pcx.1"
 
 [libraries]

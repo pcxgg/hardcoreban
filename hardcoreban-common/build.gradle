@@ -8,7 +8,8 @@ plugins {
 // Platform-neutral core. It must never import org.bukkit or com.velocitypowered.
 
 repositories {
-    mavenCentral()
+    // Central, through repo.pcx.sh with a token; see settings.gradle.
+    gradle.pcxRepositories(delegate)
 }
 
 dependencies {

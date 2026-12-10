@@ -1,15 +1,15 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
 // The test kit (the plugwright Gradle plugin 3.2.0-pcx.1, end-to-end tests on real servers; see
-// the plugwright block at the end) comes from a private repository, built into mavenLocal. A
-// build without it (CI on a pull request from a fork, where the key to that repository is not
-// available) passes -PtestKit=false: the jars and every unit test still build, and the e2e tasks
-// do not exist.
+// the plugwright block at the end) is private: it comes from repo.pcx.sh/private with a read token,
+// or from a live plugwright-kit checkout (-PplugwrightKitDir); see settings.gradle. A build with
+// neither (CI on a pull request from a fork or Dependabot, where the token is not available) leaves
+// it out, as -PtestKit=false does: the jars and every unit test still build, and the e2e tasks do
+// not exist.
+// The classpath resolves from settings.gradle's pluginManagement repositories (a buildscript block
+// may not add its own next to their exclusiveContent).
 buildscript {
-    if (findProperty('testKit')?.toString() != 'false') {
-        repositories {
-            mavenLocal()
-        }
+    if (gradle.pcxTestKit) {
         dependencies {
             classpath "io.github.drownek.plugwright:io.github.drownek.plugwright.gradle.plugin:${libs.versions.plugwright.get()}"
         }
@@ -44,7 +44,9 @@ plugins {
 // plugin jar then includes as-is, without any net.kyori relocation of its own.
 
 repositories {
-    mavenCentral()
+    // Central (through repo.pcx.sh with a token) and MockBukkit 26.3, the pcxgg fork, from the
+    // test kit's repository only; see settings.gradle.
+    gradle.pcxRepositories(delegate)
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
     maven {
         url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/'
@@ -53,10 +55,6 @@ repositories {
     maven {
         url = 'https://repo.extendedclip.com/releases/'
         content { includeGroup 'me.clip' }
-    }
-    // MockBukkit 26.3 comes from the pcxgg fork, published to mavenLocal (see bootstrap-forks).
-    mavenLocal {
-        content { includeGroup 'org.mockbukkit.mockbukkit' }
     }
 }
 
@@ -291,9 +289,10 @@ def clientJar = tasks.named('shadowJar').flatMap { it.archiveFile }
 
 // ------------------------------------------------------------------ end-to-end tests
 //
-// Everything below needs the test kit; without it (-PtestKit=false) the build ends here.
-if (findProperty('testKit')?.toString() == 'false') {
-    logger.lifecycle('HardcoreBan: -PtestKit=false, so the end-to-end tasks are left out')
+// Everything below needs the test kit; without it (no token and no kit directory, or
+// -PtestKit=false) the build ends here.
+if (!gradle.pcxTestKit) {
+    logger.lifecycle('HardcoreBan: no test kit (no PCX_REPO_TOKEN, or -PtestKit=false), so the end-to-end tasks are left out')
     return
 }
 apply plugin: 'io.github.drownek.plugwright'
@@ -301,8 +300,8 @@ apply plugin: 'io.github.drownek.plugwright'
 // plugwright boots a real Paper 26.3 server with the shaded jar and drives it with mineflayer
 // bots. Specs live in src/test/e2e/tests; run them with
 //   ./gradlew :hardcoreban-backend:plugwrightTest
-// (reports in build/reports/plugwright/). The runner package is linked from a plugwright
-// checkout next to this repository (../plugwright, the pcxgg fork); see src/test/e2e/package.json.
+// (reports in build/reports/plugwright/). The runner package (@plugwright/runner) is the tarball
+// published on repo.pcx.sh, or the live checkout's runner-package; see e2eRunnerPackage below.
 //
 // Ports. HardcoreBan has two blocks of twenty in the port registry (the pcx-plugin skill's
 // references/environment.md). The environments that predate the test kit (local, folia, spigot,
@@ -319,6 +318,82 @@ def e2eLegacyBlock = (findProperty('e2eLegacyBlock') ?: '25540') as int
 def legacyPort = { String name, int offset -> (findProperty(name) ?: (e2eLegacyBlock + offset).toString()) as int }
 def e2ePort = legacyPort('e2ePort', 0)
 def e2eRconPort = legacyPort('e2eRconPort', 10)
+
+// The e2e runner, @plugwright/runner. src/test/e2e/package.json installs it from
+// .kit/plugwright-runner-<version>.tgz (git-ignored), which this task downloads from
+// repo.pcx.sh/private with the read token and checks against the SHA-256 pinned here (the tarball
+// is immutable there: a release cannot be replaced). With -PplugwrightKitDir it links
+// <dir>/runner-package into node_modules instead (npm install --no-save, npm from PATH), so a
+// change in the checkout is used at once; without the property a linked runner is replaced by
+// the tarball again.
+def e2eDir = file('src/test/e2e')
+def runnerVersion = libs.versions.plugwright.get()
+def runnerSha256 = '8f33c8fba2530a04e3b016803aed655635f5e2f6cf3fd3bea379ba6c01e03cac'
+def e2eRunnerPackage = tasks.register('e2eRunnerPackage') {
+    group = 'verification'
+    description = 'Puts @plugwright/runner in place for the e2e specs: the tarball from repo.pcx.sh, or the -PplugwrightKitDir checkout'
+    def kitDir = gradle.pcxKitDir ? file(gradle.pcxKitDir) : null
+    def token = providers.environmentVariable('PCX_REPO_TOKEN').orElse(providers.gradleProperty('pcxPassword'))
+    def user = providers.environmentVariable('PCX_REPO_USER').orElse(providers.gradleProperty('pcxUsername')).orElse('ci')
+    def tarball = new File(e2eDir, ".kit/plugwright-runner-${runnerVersion}.tgz")
+    def installed = new File(e2eDir, 'node_modules/@plugwright/runner')
+    outputs.upToDateWhen { false }
+    doLast {
+        def npm = { List<String> args ->
+            def process = new ProcessBuilder(['npm'] + args).directory(e2eDir).inheritIO().start()
+            if (process.waitFor() != 0) {
+                throw new GradleException("npm ${args.join(' ')} failed in ${e2eDir}")
+            }
+        }
+        def linked = java.nio.file.Files.isSymbolicLink(installed.toPath())
+        if (kitDir != null) {
+            def runnerDir = new File(kitDir, 'runner-package')
+            if (!new File(runnerDir, 'dist').isDirectory()) {
+                throw new GradleException("${runnerDir} has no dist/: build it first (npm run build there)")
+            }
+            if (!linked || installed.canonicalFile != runnerDir.canonicalFile) {
+                logger.lifecycle("e2eRunnerPackage: linking ${runnerDir}")
+                npm(['install', '--no-save', runnerDir.absolutePath])
+            }
+            return
+        }
+        def sha256 = { File f ->
+            java.security.MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString()
+        }
+        if (!tarball.isFile() || sha256(tarball) != runnerSha256) {
+            if (!token.isPresent()) {
+                throw new GradleException('e2eRunnerPackage needs a read token for repo.pcx.sh: set PCX_REPO_TOKEN, or ' +
+                    'pcxPassword in ~/.gradle/gradle.properties (or -PplugwrightKitDir=<plugwright-kit checkout>)')
+            }
+            def url = "https://repo.pcx.sh/private/io/github/drownek/plugwright/npm/plugwright-runner/${runnerVersion}/${tarball.name}"
+            def basic = "${user.get()}:${token.get()}".bytes.encodeBase64().toString()
+            def request = java.net.http.HttpRequest.newBuilder(URI.create(url)).header('Authorization', "Basic ${basic}").build()
+            def part = new File(tarball.parentFile, tarball.name + '.part')
+            tarball.parentFile.mkdirs()
+            def response = java.net.http.HttpClient.newHttpClient()
+                .send(request, java.net.http.HttpResponse.BodyHandlers.ofFile(part.toPath()))
+            if (response.statusCode() != 200) {
+                part.delete()
+                throw new GradleException("e2eRunnerPackage: ${url} answered ${response.statusCode()}")
+            }
+            def actual = sha256(part)
+            if (actual != runnerSha256) {
+                part.delete()
+                throw new GradleException("e2eRunnerPackage: ${url} has SHA-256 ${actual}, not the pinned ${runnerSha256}")
+            }
+            java.nio.file.Files.move(part.toPath(), tarball.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            logger.lifecycle("e2eRunnerPackage: ${tarball.name} from repo.pcx.sh (SHA-256 ${runnerSha256})")
+        }
+        if (linked) {
+            // A runner linked from a checkout earlier: install the tarball in its place.
+            logger.lifecycle('e2eRunnerPackage: replacing the linked runner with the tarball')
+            npm(['install'])
+        }
+    }
+}
+tasks.named('plugwrightCompileTests') {
+    dependsOn e2eRunnerPackage
+}
 
 def e2eHelperJar = tasks.register('e2eHelperJar', Jar) {
     archiveFileName = 'HcbE2E.jar'

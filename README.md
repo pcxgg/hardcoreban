@@ -352,14 +352,21 @@ The jars are `hardcoreban-backend/build/libs/HardcoreBan-<version>.jar` and
 `hardcoreban-velocity/build/libs/HardcoreBan-Velocity-<version>.jar`. Building needs JDK 25 (the
 tests run on the Minecraft 26.3 API); the plugin itself is Java 21 bytecode.
 
-The build uses pcxgg forks of MockBukkit and plugwright for Minecraft 26.3, which are not
-published. CI builds them with `.github/actions/bootstrap-forks`; locally, publish them to
-`~/.m2` the same way.
+The tests use pcxgg forks of MockBukkit and plugwright for Minecraft 26.3 (the test kit), which
+are private: with a read token for `repo.pcx.sh` (`PCX_REPO_TOKEN`, or `pcxPassword=<token>` in
+`~/.gradle/gradle.properties`) the build fetches them from `https://repo.pcx.sh/private` and reads
+Maven Central and the Gradle Plugin Portal through their caches on `repo.pcx.sh`. Without a token
+it uses Maven Central and the Plugin Portal directly, leaves the end-to-end tasks out, and needs the
+public MockBukkit fork in `~/.m2` (`publishToMavenLocal` in a checkout of
+[pcxgg/MockBukkit](https://github.com/pcxgg/MockBukkit), branch `minecraft/v26.3`) for the unit
+tests; `-PtestKit=false` does the same with a token. `-PplugwrightKitDir=<plugwright-kit checkout>`
+uses a live checkout of the kit instead: its Gradle plugin and MockBukkit from `~/.m2`
+(`publishToMavenLocal`) and its `runner-package` linked into the e2e workspace.
 
-End-to-end tests boot a real server and drive it with bots (plugwright, with its test kit). They
-need a plugwright checkout next to this repository (`../plugwright`). Every environment runs an
-error watcher: an ERROR line or stack trace that names HardcoreBan fails the test that was
-running.
+End-to-end tests boot a real server and drive it with bots (plugwright, with its test kit). The
+runner, `@plugwright/runner`, is installed from its tarball on `repo.pcx.sh` (checked against the
+SHA-256 pinned in the build). Every environment runs an error watcher: an ERROR line or stack trace
+that names HardcoreBan fails the test that was running.
 
 ```bash
 ./gradlew :hardcoreban-backend:plugwrightTest          # Paper 26.3: core specs, smoke, the menu map
@@ -430,9 +437,9 @@ The suites keep to HardcoreBan's two port blocks: the servers above to 25540-255
 `-Pe2eHardcorePort` and the matching `...RconPort` properties), the matrix and the proxies to
 25670-25689 (`-Pe2eBlock=<base>`). The e2e servers never contact `api.pcx.sh`: their PCX service
 client points at a port of the block where the `pcx-service` spec runs a stand-in while it tests
-the service commands. CI runs the unit tests only, not the e2e suites; the test kit's Gradle
-plugin comes from a private repository, and a build without it takes `-PtestKit=false` (both jars
-and every unit test, no e2e tasks).
+the service commands. CI runs the unit tests only, not the e2e suites (it does compile the specs
+against the runner); a run without the repository token (a pull request from a fork, Dependabot)
+builds with `-PtestKit=false` (both jars and every unit test, no e2e tasks).
 
 ## Support
 

@@ -19,7 +19,8 @@ plugins {
 // writes from what the jar actually holds.
 
 repositories {
-    mavenCentral()
+    // Central, through repo.pcx.sh with a token; see settings.gradle.
+    gradle.pcxRepositories(delegate)
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
 }
 

@@ -5,7 +5,7 @@
     "build": "rimraf dist && tsc"
   },
   "dependencies": {
-    "@plugwright/runner": "file:../../../../../plugwright/runner-package"
+    "@plugwright/runner": "file:.kit/plugwright-runner-3.2.0-pcx.1.tgz"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

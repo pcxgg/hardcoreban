@@ -1,17 +1,100 @@
-// The plugins come from the Gradle Plugin Portal. The plugwright test kit (3.2.0-pcx.1, the pcxgg
-// fork that runs the e2e bots on Minecraft 26.3) is not published: hardcoreban-backend/build.gradle
-// loads it from mavenLocal (publish it with `cd ../plugwright/gradle-plugin && ./gradlew
-// publishToMavenLocal`, or let CI build it with .github/actions/bootstrap-forks), and builds without
-// it when given -PtestKit=false.
+// Where dependencies come from.
+//
+// With a read token for repo.pcx.sh (the environment variable PCX_REPO_TOKEN, or pcxPassword in
+// ~/.gradle/gradle.properties; the user name from PCX_REPO_USER or pcxUsername, not checked):
+//   - the private test kit (the plugwright Gradle plugin 3.2.0-pcx.1 and the pcxgg MockBukkit for
+//     26.3) comes from https://repo.pcx.sh/private, and from nowhere else (exclusiveContent);
+//   - Maven Central and the Gradle Plugin Portal are read through their caches at
+//     https://repo.pcx.sh/central and https://repo.pcx.sh/gradle-plugins.
+// Without one (a pull request from a fork, Dependabot): Maven Central and the Plugin Portal
+// directly, MockBukkit from mavenLocal (CI builds it from the public pcxgg/MockBukkit with
+// .github/actions/mockbukkit-from-source), and no test kit: the jars and every unit test build,
+// the end-to-end tasks do not exist.
+//
+// -PplugwrightKitDir=<a plugwright-kit checkout> uses the live checkout instead: the Gradle plugin
+// and MockBukkit from mavenLocal (publishToMavenLocal in the checkout and in MockBukkit), and the
+// e2e runner linked from <dir>/runner-package (see hardcoreban-backend/build.gradle).
+//
+// The test kit is on when a token or a kit directory is there; -PtestKit=false leaves it out
+// anyway, -PtestKit=true fails the build early when neither is there.
+//
+// PaperMC's, Spigot's and PlaceholderAPI's repositories are not proxied; the modules list them.
 pluginManagement {
+    def pcxToken = providers.environmentVariable('PCX_REPO_TOKEN').orNull
+        ?: providers.gradleProperty('pcxPassword').orNull
+    def pcxUser = providers.environmentVariable('PCX_REPO_USER').orNull
+        ?: providers.gradleProperty('pcxUsername').getOrElse('ci')
+    def kitDir = providers.gradleProperty('plugwrightKitDir').orNull
+    def testKitProperty = providers.gradleProperty('testKit').orNull
+    def kitSource = kitDir ? 'checkout' : (pcxToken ? 'repo' : null)
+    if (testKitProperty == 'true' && kitSource == null) {
+        throw new GradleException('-PtestKit=true needs the test kit: set PCX_REPO_TOKEN (or pcxPassword in ' +
+            '~/.gradle/gradle.properties) to a read token for repo.pcx.sh, or -PplugwrightKitDir=<plugwright-kit checkout>')
+    }
+    def testKit = kitSource != null && testKitProperty != 'false'
+
+    // The groups of the private test kit: only ever from repo.pcx.sh/private (or the live
+    // checkout's mavenLocal), never from Central or any other repository.
+    def kitGroups = ['io.github.drownek', 'io.github.drownek.plugwright', 'org.mockbukkit.mockbukkit']
+
+    // Adds, to a repository handler, the test kit's repository and Central (and the Plugin Portal
+    // when plugins is true), through repo.pcx.sh when there is a token.
+    def pcxRepositories = { RepositoryHandler repos, boolean plugins ->
+        repos.exclusiveContent {
+            if (kitSource == 'repo') {
+                forRepository {
+                    repos.maven {
+                        name = 'pcxPrivate'
+                        url = 'https://repo.pcx.sh/private'
+                        credentials { username = pcxUser; password = pcxToken }
+                    }
+                }
+            } else {
+                // The live checkout's publishToMavenLocal, or (no token) the MockBukkit fork CI
+                // builds from source.
+                forRepository { repos.mavenLocal() }
+            }
+            filter { kitGroups.each { includeGroup it } }
+        }
+        if (pcxToken) {
+            if (plugins) {
+                // Plugin markers and plugins; the libraries they depend on answer 404 here and
+                // come from the Central cache below.
+                repos.maven {
+                    name = 'pcxPlugins'
+                    url = 'https://repo.pcx.sh/gradle-plugins'
+                    credentials { username = pcxUser; password = pcxToken }
+                }
+            }
+            repos.maven {
+                name = 'pcxCentral'
+                url = 'https://repo.pcx.sh/central'
+                credentials { username = pcxUser; password = pcxToken }
+            }
+        } else {
+            if (plugins) {
+                repos.gradlePluginPortal()
+            }
+            repos.mavenCentral()
+        }
+    }
+
+    // For the build scripts: gradle.pcxRepositories(repositories) in place of mavenCentral(),
+    // gradle.pcxTestKit (on or off), gradle.pcxKitDir (the live checkout, or null).
+    gradle.ext.pcxRepositories = { RepositoryHandler repos -> pcxRepositories(repos, false) }
+    gradle.ext.pcxTestKit = testKit
+    gradle.ext.pcxKitDir = kitDir
+
     repositories {
-        mavenLocal()
-        gradlePluginPortal()
-        mavenCentral()
+        pcxRepositories(delegate, true)
     }
 }
 
 rootProject.name = 'HardcoreBan'
+
+if (gradle.pcxTestKit) {
+    logger.lifecycle("HardcoreBan: test kit from ${gradle.pcxKitDir ? "the checkout ${gradle.pcxKitDir} (mavenLocal)" : 'repo.pcx.sh'}")
+}
 
 include 'hardcoreban-common'
 include 'hardcoreban-backend'
