@@ -1,0 +1,29 @@
+[B]HardcoreBan 2.1.1[/B] - a clearer ban menu, fixes for Spigot and older servers, and a Velocity jar without GPL code
+
+[B]Updating from 2.1.0[/B]
+[LIST]
+[*][B]Drop-in.[/B] Replace the jar and restart. Your bans, database and config stay as they are.
+[*][B]Messages:[/B] new menu texts are added to every language file. A customised [FONT=Courier New]messages.yml[/FONT] without them uses the built-in English text.
+[*][B]Velocity:[/B] replace the proxy jar with [FONT=Courier New]HardcoreBan-Velocity-2.1.1.jar[/FONT] from [URL='https://github.com/pcxgg/hardcoreban/releases/tag/v2.1.1']GitHub Releases[/URL]. Nothing changes in its [FONT=Courier New]config.yml[/FONT].
+[/LIST]
+
+[B]Changed[/B]
+[LIST]
+[*][B]Ban menu[/B] - a ban from a death or a combat log shows the time left, the length and the source instead of "Banned by: death" and "Reason: -". A long reason is wrapped over several lines. Times left are shown in whole minutes, since the menu does not count down.
+[*][B]Menu buttons say what they do[/B] - extend and shorten say when the ban would end after the click, the history button says the history goes to the chat, and a permanent ban shows grey panes where extend and shorten would be.
+[*]A staff ban without a reason says "none given", an unknown issuer says "unknown", and the combat boss bar reads "In combat: 13s left".
+[*][B]Velocity JDBC driver[/B] - the proxy jar now carries MariaDB Connector/J (LGPL), which works with MySQL and MariaDB servers, as an unmodified separate jar; 2.1.0 contained a copy of MySQL Connector/J (GPL). The console names the driver in use, and a driver jar you put in [FONT=Courier New]plugins/hardcoreban-velocity/driver/[/FONT] is used instead.
+[*]Both jars list their third-party libraries and licences in [FONT=Courier New]THIRD-PARTY-NOTICES.txt[/FONT].
+[/LIST]
+
+[B]Fixed[/B]
+[LIST]
+[*][B]Spigot 1.21.5 and newer: an "Unknown item" error for every menu button.[/B] Fixed, and the heads show each player's skin again.
+[*][B]Minecraft 1.21.1 to 1.21.4: an error with a stack trace for every menu button.[/B] Fixed.
+[*][B]Offline-mode Paper and Folia: "Couldn't look up profile properties" filling the log.[/B] The menu no longer asks Mojang for the skin of an offline player each time it is drawn.
+[*][B]Spectator mode with [FONT=Courier New]restore-at: death[/FONT]:[/B] a player whose last death was in a world that is no longer loaded is put back at the hardcore spawn instead of staying a spectator.
+[*]The heads no longer show the game's grey "Dynamic" line, and the title of a ban made by UUID is no longer cut off.
+[/LIST]
+
+Full guide: [URL='https://docs.pcx.sh/hardcoreban/']docs.pcx.sh/hardcoreban[/URL]
+Full changelog: [URL='https://github.com/pcxgg/hardcoreban/blob/main/CHANGELOG.md']CHANGELOG.md[/URL]
