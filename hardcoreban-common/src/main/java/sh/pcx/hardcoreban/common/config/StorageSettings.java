@@ -39,10 +39,13 @@ public record StorageSettings(StorageType type, String sqliteFile, String host, 
      * @param defaultType  type used when {@code storage.type} is absent or invalid
      * @param allowed      types this platform supports
      * @param defaultRefreshSeconds platform default for {@code storage.refresh-interval-seconds}
+     * @param sslVerifySince the {@code config-version} that introduced {@code storage.mysql.ssl-verify}
      */
     public static StorageSettings read(ConfigReader reader, StorageType defaultType,
-                                       Set<StorageType> allowed, int defaultRefreshSeconds) {
+                                       Set<StorageType> allowed, int defaultRefreshSeconds, int sslVerifySince) {
         StorageType type = parseType(reader, defaultType, allowed);
+        boolean ssl = reader.bool("storage.mysql.ssl", false);
+        boolean sslVerify = readSslVerify(reader, ssl, sslVerifySince);
 
         String prefix = reader.string("storage.table-prefix", DEFAULT_TABLE_PREFIX);
         if (!TABLE_PREFIX.matcher(prefix).matches()) {
@@ -65,14 +68,33 @@ public record StorageSettings(StorageType type, String sqliteFile, String host, 
                 reader.string("storage.mysql.database", "minecraft").trim(),
                 reader.string("storage.mysql.username", "root"),
                 reader.string("storage.mysql.password", ""),
-                reader.bool("storage.mysql.ssl", false),
-                reader.bool("storage.mysql.ssl-verify", true),
+                ssl,
+                sslVerify,
                 reader.stringMap("storage.mysql.properties"),
                 prefix,
                 reader.integer("storage.pool.maximum-size", 2, 1, 16),
                 reader.integer("storage.pool.connection-timeout-ms", 5000, 250, 60_000),
                 reader.integer("storage.refresh-interval-seconds", defaultRefreshSeconds, 1, 3600) * 1000L,
                 reader.integer("storage.retry-interval-seconds", 10, 1, 3600) * 1000L);
+    }
+
+    /**
+     * {@code storage.mysql.ssl-verify}. A file without it that was written before the version that
+     * introduced it (a config.yml the upgrade could not rewrite, or the last-good copy an older
+     * version saved) connects as that version did, unverified, and with ssl on says so every
+     * start: an upgrade never switches verification on for a server that had ssl. A file at that
+     * version or later (or without a version) gets the default, true.
+     */
+    private static boolean readSslVerify(ConfigReader reader, boolean ssl, int since) {
+        Integer version = reader.configVersion();
+        boolean predates = version != null && version < since;
+        if (predates && ssl && !reader.has("storage.mysql.ssl-verify")) {
+            reader.problem("storage.mysql.ssl is on, but this config.yml (config-version " + version + ") predates "
+                    + "storage.mysql.ssl-verify, so the database server's certificate is NOT checked, as before. "
+                    + "Add ssl-verify: true under storage.mysql to check it, or ssl-verify: false to keep it as it is "
+                    + "without this warning.");
+        }
+        return reader.bool("storage.mysql.ssl-verify", !predates);
     }
 
     private static StorageType parseType(ConfigReader reader, StorageType def, Set<StorageType> allowed) {

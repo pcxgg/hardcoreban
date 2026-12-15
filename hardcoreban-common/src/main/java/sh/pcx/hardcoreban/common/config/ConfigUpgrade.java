@@ -132,33 +132,58 @@ public final class ConfigUpgrade {
      * What {@link #addSslVerify} did.
      *
      * @param text    the file's new text (unchanged when the key could not be placed)
-     * @param warning for the console, once: why verification is off, or that the key could not be
-     *                written; null when there is nothing to warn about
+     * @param warning for the console, once: why verification is off; null when there is nothing to
+     *                warn about
+     * @param placed  whether the file now has {@code ssl-verify} (added, or there already). When it
+     *                has not, a file with ssl on must stay at its old config-version: read at that
+     *                version, a missing ssl-verify means false (see {@link StorageSettings})
      */
-    public record SslVerifyUpgrade(String text, String warning) {
+    public record SslVerifyUpgrade(String text, String warning, boolean placed) {
+    }
+
+    /**
+     * Whether {@code storage.mysql.ssl} is on, read with {@link ConfigReader#bool} exactly as the
+     * settings read it: true, yes or on in any case, quoted or not.
+     */
+    public static boolean sslOn(ConfigSource source) {
+        return new ConfigReader(source).bool("storage.mysql.ssl", false);
+    }
+
+    /**
+     * Whether {@code upgraded}, the file {@link #addSslVerify} produced, reads back with
+     * {@code storage.mysql.ssl} as it was and, with ssl on, verification off. The upgrade is only
+     * written when it does, whatever the file's layout.
+     */
+    public static boolean keepsSsl(ConfigSource upgraded, boolean ssl) {
+        if (sslOn(upgraded) != ssl) {
+            return false;
+        }
+        return !ssl || !new ConfigReader(upgraded).bool("storage.mysql.ssl-verify", true);
     }
 
     /**
      * Adds {@code storage.mysql.ssl-verify}, which 2.1.2 introduced, to a config that predates it,
      * right after {@code storage.mysql.ssl} and with the template's comment. A file that has
-     * {@code ssl: true} gets {@code ssl-verify: false}, so it keeps connecting exactly as it did
+     * {@code ssl} on gets {@code ssl-verify: false}, so it keeps connecting exactly as it did
      * (encrypted, the certificate not checked), and a warning that says what that risks and how to
-     * switch verification on; any other file gets the default, true.
+     * switch verification on; any other file gets the default, true. A file whose mysql section is
+     * not laid out in lines HardcoreBan can add to (flow style, or none) is returned unchanged and
+     * not {@link SslVerifyUpgrade#placed placed}.
      *
-     * @param ssl     the file's {@code storage.mysql.ssl}
+     * @param ssl     the file's {@code storage.mysql.ssl}, from {@link #sslOn}
      * @param between what sits between HardcoreBan and the database, for the warning ("this server")
      */
     public static SslVerifyUpgrade addSslVerify(String text, String template, boolean ssl, String between) {
         String[] own = text.split("\n", -1);
         Map<String, Integer> lines = keyLines(own);
         if (lines.containsKey(SSL_VERIFY)) {
-            return new SslVerifyUpgrade(text, null);
+            return new SslVerifyUpgrade(text, null, true);
         }
         Integer after = lines.get("storage.mysql.ssl");
         Integer section = lines.get("storage.mysql");
         if (after == null && section == null) {
-            // No mysql section to put it in: the default applies, and ssl cannot be on.
-            return new SslVerifyUpgrade(text, ssl ? sslVerifyNotPlaced() : null);
+            // No mysql section in block style to put it in.
+            return new SslVerifyUpgrade(text, null, false);
         }
         String indent;
         int at;
@@ -173,7 +198,7 @@ public final class ConfigUpgrade {
                 indent = indentOf(own[at]);
             } else if (!own[section].strip().endsWith(":")) {
                 // mysql: {...} in flow style: nothing to add a line to.
-                return new SslVerifyUpgrade(text, ssl ? sslVerifyNotPlaced() : null);
+                return new SslVerifyUpgrade(text, null, false);
             }
         }
         List<String> block = new ArrayList<>();
@@ -194,7 +219,7 @@ public final class ConfigUpgrade {
         out.addAll(List.of(own).subList(at, own.length));
         String upgraded = String.join("\n", out);
         if (!ssl) {
-            return new SslVerifyUpgrade(upgraded, null);
+            return new SslVerifyUpgrade(upgraded, null, true);
         }
         return new SslVerifyUpgrade(upgraded, "storage.mysql.ssl is on, so storage.mysql.ssl-verify: false was "
                 + "written to config.yml to keep the database connection working as before. The connection is "
@@ -202,14 +227,8 @@ public final class ConfigUpgrade {
                 + "traffic between " + between + " and the database can pose as the database. To check it, set "
                 + "storage.mysql.ssl-verify: true and restart; the certificate must then come from an authority "
                 + "Java trusts or be given in storage.mysql.properties (see the comment in config.yml), and "
-                + "storage.mysql.host must be a name the certificate was issued for. This warning is shown once.");
-    }
-
-    private static String sslVerifyNotPlaced() {
-        return "storage.mysql.ssl is on, but storage.mysql.ssl-verify could not be added to config.yml (the "
-                + "storage section is not laid out as HardcoreBan writes it), so the database server's certificate "
-                + "IS checked from now on. If the connection is refused, add ssl-verify: false under storage.mysql "
-                + "to connect as before (encrypted, not checked), or trust the certificate (see the README).";
+                + "storage.mysql.host must be a name the certificate was issued for. This warning is shown once.",
+                true);
     }
 
     /** The line of every {@code key:} in {@code lines}, by dotted path. */

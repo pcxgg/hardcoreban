@@ -171,6 +171,53 @@ class SettingsTest {
         assertEquals(List.of(), reader.problems());
     }
 
+    /**
+     * A file from before ssl-verify (one the upgrade could not rewrite, or an old last-good copy)
+     * connects unverified when ssl is on, in every spelling the reader takes, and says so.
+     */
+    @Test
+    void aFileThatPredatesSslVerifyWithSslOnStaysUnverifiedAndSaysSo() {
+        for (Object on : List.of(true, "true", "Yes", "ON")) {
+            ConfigReader reader = new ConfigReader(source(
+                    "config-version", 3,
+                    "storage.type", "mysql",
+                    "storage.mysql.ssl", on));
+            StorageSettings storage = PaperSettings.read(reader).storage();
+            assertTrue(storage.ssl(), String.valueOf(on));
+            assertFalse(storage.sslVerify(), "verification is never switched on by the upgrade: " + on);
+            assertEquals(1, reader.problems().size(), reader.problems().toString());
+            assertTrue(reader.problems().get(0).contains("certificate is NOT checked"), reader.problems().get(0));
+        }
+        ConfigReader quoted = new ConfigReader(source("config-version", "2", "storage.mysql.ssl", "true"));
+        assertFalse(ProxySettings.read(quoted).storage().sslVerify(), "the proxy's version before ssl-verify is 2");
+
+        ConfigReader off = new ConfigReader(source("config-version", 3, "storage.mysql.ssl", false));
+        assertFalse(PaperSettings.read(off).storage().ssl());
+        assertEquals(List.of(), off.problems(), "nothing to say with ssl off");
+
+        ConfigReader explicit = new ConfigReader(source(
+                "config-version", 3, "storage.mysql.ssl", true, "storage.mysql.ssl-verify", true));
+        assertTrue(PaperSettings.read(explicit).storage().sslVerify(), "what the file says");
+        assertEquals(List.of(), explicit.problems());
+    }
+
+    /** A file at the version that has ssl-verify keeps what it says; without the key, the default. */
+    @Test
+    void aFileAtTheNewVersionKeepsWhatItSays() {
+        for (boolean value : new boolean[] {true, false}) {
+            ConfigReader reader = new ConfigReader(source("config-version", PaperSettings.CONFIG_VERSION,
+                    "storage.mysql.ssl", true, "storage.mysql.ssl-verify", value));
+            assertEquals(value, PaperSettings.read(reader).storage().sslVerify());
+            assertEquals(List.of(), reader.problems());
+        }
+        ConfigReader missing = new ConfigReader(source("config-version", PaperSettings.CONFIG_VERSION,
+                "storage.mysql.ssl", true));
+        assertTrue(PaperSettings.read(missing).storage().sslVerify());
+        ConfigReader proxy = new ConfigReader(source("config-version", ProxySettings.CONFIG_VERSION,
+                "storage.mysql.ssl", true));
+        assertTrue(ProxySettings.read(proxy).storage().sslVerify());
+    }
+
     @Test
     void noWorldsIsReported() {
         ConfigReader reader = new ConfigReader(source("worlds.hardcore-worlds", List.of()));

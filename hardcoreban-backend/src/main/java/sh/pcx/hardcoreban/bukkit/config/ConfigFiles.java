@@ -22,7 +22,8 @@ import sh.pcx.hardcoreban.common.config.PaperSettings;
  * Reads {@code config.yml} and {@code messages.yml} from the data folder: writes the bundled
  * files on first start, upgrades a 1.1.x config in place (with a backup), adds the sections
  * a 2.0 config lacks (config-version 2 to 3: {@code service}; 3 to 4:
- * {@code storage.mysql.ssl-verify}; each with a backup) and validates the result once. Bad values never stop the plugin; they are replaced by defaults and reported.
+ * {@code storage.mysql.ssl-verify}; each with a backup) and validates the result once. Bad
+ * values never stop the plugin: they are replaced by defaults and reported.
  *
  * <p>A config.yml that cannot be parsed at all must not switch enforcement off. Every config
  * that loads is copied to {@value #LAST_GOOD}; at startup ({@link #loadForStartup}) a broken
@@ -110,7 +111,8 @@ public final class ConfigFiles {
             source = new BukkitConfigSource(yaml);
         }
 
-        if (source.get("config-version") instanceof Number number && number.intValue() == 2) {
+        Integer startVersion = new ConfigReader(source).configVersion();
+        if (startVersion != null && startVersion == 2) {
             String upgraded = ConfigUpgrade.setVersion(ConfigUpgrade.addSection(
                     Files.readString(config, StandardCharsets.UTF_8), configTemplate, "service"), 3);
             Path backup = ConfigUpgrade.backup(config, "v2");
@@ -125,24 +127,29 @@ public final class ConfigFiles {
         }
 
         List<String> warnings = new ArrayList<>();
-        if (source.get("config-version") instanceof Number number && number.intValue() == 3) {
-            // 3 to 4 (2.1.2): storage.mysql.ssl-verify; ssl: true keeps connecting unverified.
+        Integer fileVersion = new ConfigReader(source).configVersion();
+        if (fileVersion != null && fileVersion == 3) {
+            // 3 to 4 (2.1.2): storage.mysql.ssl-verify; ssl on keeps connecting unverified. A file
+            // the key cannot be added to keeps config-version 3 when ssl is on, so it stays unverified
+            // (StorageSettings) instead of being switched to the new default.
+            boolean ssl = ConfigUpgrade.sslOn(source);
             ConfigUpgrade.SslVerifyUpgrade added = ConfigUpgrade.addSslVerify(
-                    Files.readString(config, StandardCharsets.UTF_8), configTemplate,
-                    Boolean.TRUE.equals(source.get("storage.mysql.ssl")), "this server");
+                    Files.readString(config, StandardCharsets.UTF_8), configTemplate, ssl, "this server");
             String upgraded = ConfigUpgrade.setVersion(added.text(), PaperSettings.CONFIG_VERSION);
-            Path backup = ConfigUpgrade.backup(config, "v3");
-            Path temp = config.resolveSibling(CONFIG + ".tmp");
-            Files.writeString(temp, upgraded, StandardCharsets.UTF_8);
-            Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
-            notices.add("Updated config.yml to config-version " + PaperSettings.CONFIG_VERSION + ": added "
-                    + "storage.mysql.ssl-verify (check the database server's certificate when ssl is on); the old "
-                    + "file was saved as " + backup.getFileName());
-            if (added.warning() != null) {
-                warnings.add(added.warning());
+            if (added.placed() ? keepsSsl(upgraded, ssl) : !ssl) {
+                Path backup = ConfigUpgrade.backup(config, "v3");
+                Path temp = config.resolveSibling(CONFIG + ".tmp");
+                Files.writeString(temp, upgraded, StandardCharsets.UTF_8);
+                Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
+                notices.add("Updated config.yml to config-version " + PaperSettings.CONFIG_VERSION + ": added "
+                        + "storage.mysql.ssl-verify (check the database server's certificate when ssl is on); the old "
+                        + "file was saved as " + backup.getFileName());
+                if (added.warning() != null) {
+                    warnings.add(added.warning());
+                }
+                yaml = parse(config);
+                source = new BukkitConfigSource(yaml);
             }
-            yaml = parse(config);
-            source = new BukkitConfigSource(yaml);
         }
 
         ConfigReader reader = new ConfigReader(source);
@@ -188,7 +195,9 @@ public final class ConfigFiles {
                 }
             }
             if (previous != null) {
-                settings = PaperSettings.read(new ConfigReader(new BukkitConfigSource(previous)));
+                ConfigReader reader = new ConfigReader(new BukkitConfigSource(previous));
+                settings = PaperSettings.read(reader);
+                problems.addAll(reader.problems());
                 storageKnown = true;
                 fallback = "config.yml cannot be used (" + error + "). HardcoreBan keeps enforcing with the "
                         + "last configuration that loaded (" + LAST_GOOD + ") until config.yml is fixed; "
@@ -207,6 +216,17 @@ public final class ConfigFiles {
             Messages messages = loadMessages(dataFolder, resources, messagesTemplate, settings.language(), problems);
             return new Loaded(settings, messages, List.copyOf(problems), List.of(), fallback, storageKnown);
         }
+    }
+
+    /** Whether the upgraded text reads back with ssl as it was and, with ssl on, not verified. */
+    private static boolean keepsSsl(String upgraded, boolean ssl) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.loadFromString(upgraded);
+        } catch (InvalidConfigurationException e) {
+            return false;
+        }
+        return ConfigUpgrade.keepsSsl(new BukkitConfigSource(yaml), ssl);
     }
 
     private static void saveLastGood(Path config, Path lastGood, List<String> notices) {

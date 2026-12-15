@@ -50,9 +50,12 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
 
     /**
      * Current {@code config-version}. 1.1.x files have none; 2.0.0 wrote 2, which lacks the
-     * {@code service} section.
+     * {@code service} section; 3 (2.1.0 and 2.1.1) lacks {@code storage.mysql.ssl-verify}.
      */
     public static final int CONFIG_VERSION = 4;
+
+    /** The {@code config-version} that introduced {@code storage.mysql.ssl-verify} (2.1.2). */
+    public static final int SSL_VERIFY_SINCE = 4;
 
     /** Languages with a bundled messages file; English is the fallback for all of them. */
     public static final List<String> LANGUAGES = List.of("en", "de", "es", "fr", "it", "pl");
@@ -107,7 +110,7 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
                 reader.bool("fail-closed", true),
                 reader.bool("debug", false),
                 StorageSettings.read(reader, StorageType.SQLITE,
-                        Set.of(StorageType.SQLITE, StorageType.MYSQL), 30),
+                        Set.of(StorageType.SQLITE, StorageType.MYSQL), 30, SSL_VERIFY_SINCE),
                 LivesSettings.read(reader),
                 KillerRewardSettings.read(reader),
                 EscalationSettings.read(reader, duration),

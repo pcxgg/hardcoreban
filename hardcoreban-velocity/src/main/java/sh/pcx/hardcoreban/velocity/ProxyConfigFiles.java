@@ -24,7 +24,7 @@ import sh.pcx.hardcoreban.common.config.ProxySettings;
  * Reads the proxy's {@code config.yml}: writes the bundled file on first start, upgrades a
  * 1.1.x file in place (with a backup), adds what a 2.0 file lacks (config-version 2 to 3:
  * {@code storage.mysql.ssl-verify}, with a backup) and validates the result once. Bad values never stop
- * the plugin; they are replaced by defaults and reported.
+ * the plugin: they are replaced by defaults and reported.
  *
  * <p>A config.yml that cannot be parsed must not switch enforcement off: every config that
  * loads is copied to {@value #LAST_GOOD}, and at startup ({@link #loadForStartup}) a broken
@@ -78,23 +78,28 @@ public final class ProxyConfigFiles {
         }
 
         List<String> warnings = new ArrayList<>();
-        if (source.get("config-version") instanceof Number number && number.intValue() == 2) {
-            // 2 to 3 (2.1.2): storage.mysql.ssl-verify; ssl: true keeps connecting unverified.
+        Integer fileVersion = new ConfigReader(source).configVersion();
+        if (fileVersion != null && fileVersion == 2) {
+            // 2 to 3 (2.1.2): storage.mysql.ssl-verify; ssl on keeps connecting unverified. A file
+            // the key cannot be added to keeps config-version 2 when ssl is on, so it stays unverified
+            // (StorageSettings) instead of being switched to the new default.
+            boolean ssl = ConfigUpgrade.sslOn(source);
             ConfigUpgrade.SslVerifyUpgrade added = ConfigUpgrade.addSslVerify(
-                    Files.readString(config, StandardCharsets.UTF_8), template,
-                    Boolean.TRUE.equals(source.get("storage.mysql.ssl")), "this proxy");
+                    Files.readString(config, StandardCharsets.UTF_8), template, ssl, "this proxy");
             String upgraded = ConfigUpgrade.setVersion(added.text(), ProxySettings.CONFIG_VERSION);
-            Path backup = ConfigUpgrade.backup(config, "v2");
-            Path temp = config.resolveSibling(CONFIG + ".tmp");
-            Files.writeString(temp, upgraded, StandardCharsets.UTF_8);
-            Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
-            notices.add("Updated config.yml to config-version " + ProxySettings.CONFIG_VERSION + ": added "
-                    + "storage.mysql.ssl-verify (check the database server's certificate when ssl is on); the old "
-                    + "file was saved as " + backup.getFileName());
-            if (added.warning() != null) {
-                warnings.add(added.warning());
+            if (added.placed() ? keepsSsl(upgraded, ssl) : !ssl) {
+                Path backup = ConfigUpgrade.backup(config, "v2");
+                Path temp = config.resolveSibling(CONFIG + ".tmp");
+                Files.writeString(temp, upgraded, StandardCharsets.UTF_8);
+                Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
+                notices.add("Updated config.yml to config-version " + ProxySettings.CONFIG_VERSION + ": added "
+                        + "storage.mysql.ssl-verify (check the database server's certificate when ssl is on); the old "
+                        + "file was saved as " + backup.getFileName());
+                if (added.warning() != null) {
+                    warnings.add(added.warning());
+                }
+                source = parse(config);
             }
-            source = parse(config);
         }
 
         ConfigReader reader = new ConfigReader(source);
@@ -127,8 +132,9 @@ public final class ProxyConfigFiles {
             Path lastGood = dataFolder.resolve(LAST_GOOD);
             if (Files.isRegularFile(lastGood)) {
                 try {
-                    ProxySettings settings = ProxySettings.read(new ConfigReader(parse(lastGood)));
-                    return new Loaded(settings, List.of(), List.of(), "config.yml cannot be used (" + e.getMessage()
+                    ConfigReader reader = new ConfigReader(parse(lastGood));
+                    ProxySettings settings = ProxySettings.read(reader);
+                    return new Loaded(settings, List.copyOf(reader.problems()), List.of(), "config.yml cannot be used (" + e.getMessage()
                             + "). HardcoreBan keeps enforcing with the last configuration that loaded ("
                             + LAST_GOOD + ") until config.yml is fixed; then run /vhardcoreban reload.", true);
                 } catch (IOException unreadable) {
@@ -143,6 +149,15 @@ public final class ProxyConfigFiles {
                     + String.join(", ", settings.hardcoreServers()) + " are REFUSED and other hardcore servers "
                     + "are only protected by their own HardcoreBan until config.yml is fixed and the proxy "
                     + "restarted.", false);
+        }
+    }
+
+    /** Whether the upgraded text reads back with ssl as it was and, with ssl on, not verified. */
+    private static boolean keepsSsl(String upgraded, boolean ssl) {
+        try {
+            return ConfigUpgrade.keepsSsl(parseText(upgraded, CONFIG), ssl);
+        } catch (IOException e) {
+            return false;
         }
     }
 

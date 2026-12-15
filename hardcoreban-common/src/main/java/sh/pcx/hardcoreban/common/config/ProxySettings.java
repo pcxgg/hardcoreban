@@ -25,6 +25,9 @@ public record ProxySettings(Set<String> hardcoreServers, boolean failClosed, lon
 
     public static final int CONFIG_VERSION = 3;
 
+    /** The {@code config-version} that introduced {@code storage.mysql.ssl-verify} (2.1.2). */
+    public static final int SSL_VERIFY_SINCE = 3;
+
     public static final String DEFAULT_TITLE = "<red>Hardcore Mode Banned";
     public static final String DEFAULT_SUBTITLE = "<yellow>Ban expires in {time}";
     public static final String DEFAULT_CHAT = "<red>You cannot connect to the hardcore server for {time}.";
@@ -43,7 +46,7 @@ public record ProxySettings(Set<String> hardcoreServers, boolean failClosed, lon
         }
 
         StorageSettings storage = StorageSettings.read(reader, StorageType.NONE,
-                Set.of(StorageType.MYSQL, StorageType.NONE, StorageType.SQLITE), 10);
+                Set.of(StorageType.MYSQL, StorageType.NONE, StorageType.SQLITE), 10, SSL_VERIFY_SINCE);
         if (storage.type() == StorageType.SQLITE) {
             // Handled by the plugin with a clear startup message; not a config error as such.
             storage = withType(storage, StorageType.NONE);

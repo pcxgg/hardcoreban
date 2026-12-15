@@ -329,10 +329,16 @@ name your own authority under `storage.mysql.properties`:
 `host` is its IP address. `ssl-verify: false` encrypts without checking who answers; use it only
 on a network you trust.
 
-Upgrading from 2.1.1 or older: a `config.yml` with `ssl: true` gets `ssl-verify: false` written
-next to it, so it keeps connecting exactly as before, and the console warns about it once. Switch
-it to `true` once the database's certificate is trusted. A config with `ssl: false` gets
-`ssl-verify: true`, which only matters once `ssl` is switched on.
+Upgrading from 2.1.1 or older: a `config.yml` with `ssl` on (`true`, `yes` or `on`, quoted or not)
+gets `ssl-verify: false` written next to it, so it keeps connecting exactly as before, and the
+console warns about it once. Switch it to `true` once the database's certificate is trusted. A
+config with `ssl: false` gets `ssl-verify: true`, which only matters once `ssl` is switched on. An
+upgrade never switches the check on by itself: a file HardcoreBan cannot add the line to (a
+`mysql: {...}` section on one line), and the `config.last-good.yml` copy an older version saved,
+keep connecting unchecked and the console says so on every start until `ssl-verify` is set.
+
+When the check refuses the database, the console says that the certificate could not be
+verified, what to change, and then the driver's own words.
 
 ## PlaceholderAPI
 

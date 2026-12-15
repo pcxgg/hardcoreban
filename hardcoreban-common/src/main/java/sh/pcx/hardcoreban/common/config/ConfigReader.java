@@ -36,6 +36,25 @@ public final class ConfigReader {
         return source.get(path) != null;
     }
 
+    /**
+     * The file's {@code config-version}: a number, or text that is one ({@code "3"}); null when
+     * there is none or it is not a whole number.
+     */
+    public Integer configVersion() {
+        Object value = source.get("config-version");
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value instanceof String text) {
+            try {
+                return Integer.parseInt(text.trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     /** Whether {@code path} holds a section (an empty one included). */
     public boolean isSection(String path) {
         return source.get(path) instanceof Map<?, ?>;

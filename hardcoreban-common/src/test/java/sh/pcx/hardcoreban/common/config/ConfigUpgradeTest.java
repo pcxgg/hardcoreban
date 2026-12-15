@@ -1,6 +1,7 @@
 package sh.pcx.hardcoreban.common.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -221,13 +222,63 @@ class ConfigUpgradeTest {
     }
 
     @Test
-    void sslOnInAFlowSectionCannotBePlacedAndSaysSo() {
+    void sslOnInAFlowSectionCannotBePlacedAndIsLeftAlone() {
         String flow = "storage:\n  mysql: {host: db, ssl: true}\n";
 
         ConfigUpgrade.SslVerifyUpgrade result = ConfigUpgrade.addSslVerify(flow, SSL_TEMPLATE, true, "x");
 
         assertEquals(flow, result.text());
-        assertTrue(result.warning().contains("could not be added"), result.warning());
-        assertTrue(result.warning().contains("ssl-verify: false"), result.warning());
+        assertFalse(result.placed(), "the caller then keeps the old config-version, so verification stays off");
+        assertNull(result.warning(), "StorageSettings warns on every start instead");
+
+        String flowStorage = "storage: {type: mysql, mysql: {ssl: \"yes\"}}\n";
+        assertFalse(ConfigUpgrade.addSslVerify(flowStorage, SSL_TEMPLATE, true, "x").placed());
+    }
+
+    @Test
+    void placedSaysWhetherTheFileNowHasTheKey() {
+        assertTrue(ConfigUpgrade.addSslVerify("storage:\n  mysql:\n    ssl: true\n", SSL_TEMPLATE, true, "x").placed());
+        assertTrue(ConfigUpgrade.addSslVerify("storage:\n  mysql:\n    ssl-verify: true\n", SSL_TEMPLATE, true, "x")
+                .placed());
+        assertFalse(ConfigUpgrade.addSslVerify("storage:\n  type: sqlite\n", SSL_TEMPLATE, false, "x").placed());
+    }
+
+    private static ConfigSource mysqlSsl(Object ssl) {
+        return path -> path.equals("storage.mysql.ssl") ? ssl : null;
+    }
+
+    /** sslOn reads ssl with ConfigReader.bool, as the settings do: every spelling it takes as on. */
+    @Test
+    void sslIsOnForEverySpellingTheReaderTakesAsTrue() {
+        for (Object on : List.of(true, "true", "TRUE", "True", "yes", "Yes", "YES", "on", "On", "ON", " true ")) {
+            assertTrue(ConfigUpgrade.sslOn(mysqlSsl(on)), String.valueOf(on));
+            assertTrue(new ConfigReader(mysqlSsl(on)).bool("storage.mysql.ssl", false), "the reader agrees: " + on);
+        }
+        for (Object off : java.util.Arrays.asList(false, "false", "no", "OFF", "maybe", 1, null)) {
+            assertEquals(new ConfigReader(mysqlSsl(off)).bool("storage.mysql.ssl", false),
+                    ConfigUpgrade.sslOn(mysqlSsl(off)), String.valueOf(off));
+        }
+    }
+
+    @Test
+    void keepsSslOnlyWhenTheUpgradeReadsBackAsItWas() {
+        ConfigSource unverified = path -> switch (path) {
+            case "storage.mysql.ssl" -> "on";
+            case "storage.mysql.ssl-verify" -> false;
+            default -> null;
+        };
+        ConfigSource verified = path -> path.equals("storage.mysql.ssl") ? "on" : null;
+        assertTrue(ConfigUpgrade.keepsSsl(unverified, true));
+        assertFalse(ConfigUpgrade.keepsSsl(verified, true), "no ssl-verify read back means the default, true");
+        assertFalse(ConfigUpgrade.keepsSsl(unverified, false), "ssl itself changed");
+        assertTrue(ConfigUpgrade.keepsSsl(path -> null, false));
+    }
+
+    @Test
+    void theConfigVersionIsANumberOrTextThatIsOne() {
+        assertEquals(3, new ConfigReader(path -> path.equals("config-version") ? 3 : null).configVersion());
+        assertEquals(3, new ConfigReader(path -> path.equals("config-version") ? " 3" : null).configVersion());
+        assertNull(new ConfigReader(path -> path.equals("config-version") ? "three" : null).configVersion());
+        assertNull(new ConfigReader(path -> null).configVersion());
     }
 }

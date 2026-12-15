@@ -21,7 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `config.yml` is updated on first start (backend config-version 4, proxy 3, each with a backup):
   a file with `ssl: true` gets `ssl-verify: false` written, so it keeps connecting as before, and
   the console warns once about what that risks and how to switch it on; any other file gets
-  `ssl-verify: true`.
+  `ssl-verify: true`. `ssl` counts as on in every spelling `config.yml` accepts (`true`, `yes`,
+  `on`, quoted or not). The upgrade never switches the check on for a file that had ssl on: a
+  file the line cannot be added to (a flow-style `mysql: {...}` section) stays at its old
+  config-version, and a file from an older version (such as the `config.last-good.yml` used when
+  `config.yml` cannot be read) without `ssl-verify` connects unchecked; both are warned about on
+  every start.
 - Tested: the property sets of both drivers in unit tests; through MariaDB Connector/J and MySQL
   Connector/J against a throwaway MariaDB with a self-signed certificate (trusted: connected and
   encrypted; no trust store or a name the certificate is not for: refused; `ssl-verify: false`:

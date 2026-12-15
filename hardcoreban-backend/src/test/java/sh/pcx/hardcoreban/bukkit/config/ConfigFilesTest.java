@@ -78,6 +78,9 @@ class ConfigFilesTest {
         assertEquals(StorageType.SQLITE, settings.storage().type());
         assertEquals("hardcoreban_", settings.storage().tablePrefix());
         assertTrue(loaded.messages().get("death-ban").contains("<time>"));
+        // A new install says ssl-verify: true in its file, so switching ssl on is verified.
+        assertTrue(Files.readString(folder().resolve("config.yml")).contains("\n    ssl-verify: true\n"));
+        assertTrue(settings.storage().sslVerify());
     }
 
     @Test
@@ -194,6 +197,122 @@ class ConfigFilesTest {
                 "the 2.1.1 file upgraded is the 2.1.2 file");
         assertEquals(List.of(), loaded.problems());
         assertTrue(loaded.settings().storage().sslVerify());
+    }
+
+    /** A 2.1.1 config.yml on MySQL with {@code ssl:} written as {@code value}. */
+    private static String config211WithSsl(String value) throws IOException {
+        return bundled("upgrade/config-2.1.1.yml").replace("type: \"sqlite\"", "type: \"mysql\"")
+                .replace("    ssl: false\n", "    ssl: " + value + "\n");
+    }
+
+    /**
+     * Every spelling of ssl on that the settings reader accepts, quoted or not, is migrated to
+     * ssl-verify: false with the warning: verification is never switched on by the upgrade.
+     */
+    @Test
+    void sslOnInAnySpellingTheReaderTakesGetsSslVerifyFalse() throws IOException {
+        for (String value : List.of("\"true\"", "'TRUE'", "\"yes\"", "\"On\"", "yes", "on", "True")) {
+            Path folder = plugins.resolve("spelling-" + Math.abs(value.hashCode()));
+            Files.createDirectories(folder);
+            Files.writeString(folder.resolve("config.yml"), config211WithSsl(value));
+
+            ConfigFiles.Loaded loaded = ConfigFiles.load(folder, ConfigFilesTest::bundled);
+
+            assertTrue(loaded.settings().storage().ssl(), value);
+            assertFalse(loaded.settings().storage().sslVerify(), "connects as 2.1.1 did: " + value);
+            assertTrue(Files.readString(folder.resolve("config.yml")).contains("    ssl-verify: false\n"), value);
+            assertEquals(1, loaded.problems().size(), value + ": " + loaded.problems());
+            assertTrue(loaded.problems().get(0).contains("certificate is NOT checked"), loaded.problems().get(0));
+        }
+    }
+
+    /**
+     * A mysql section in flow style cannot take the new line: the file is left as it was, at
+     * config-version 3, and connects unverified as before, saying so on every start.
+     */
+    @Test
+    void aFlowStyleMysqlSectionWithSslOnIsLeftAtTheOldVersionAndStaysUnverified() throws IOException {
+        String released = bundled("upgrade/config-2.1.1.yml").replace("type: \"sqlite\"", "type: \"mysql\"");
+        int start = released.indexOf("  mysql:\n");
+        int end = released.indexOf("\n  pool:", start);
+        String flow = released.substring(0, start)
+                + "  mysql: {host: \"db.example\", port: 3306, database: \"mc\", username: \"hcb\", password: \"\", "
+                + "ssl: \"true\"}" + released.substring(end);
+        Files.createDirectories(folder());
+        Files.writeString(folder().resolve("config.yml"), flow);
+
+        for (int start2 = 0; start2 < 2; start2++) {
+            ConfigFiles.Loaded loaded = ConfigFiles.load(folder(), ConfigFilesTest::bundled);
+
+            assertEquals(flow, Files.readString(folder().resolve("config.yml")), "left as it was");
+            assertFalse(Files.exists(folder().resolve("config.v3-backup.yml")), "nothing was rewritten");
+            assertEquals("db.example", loaded.settings().storage().host());
+            assertTrue(loaded.settings().storage().ssl());
+            assertFalse(loaded.settings().storage().sslVerify(), "verification stays off");
+            assertTrue(loaded.problems().stream().anyMatch(p -> p.contains("predates storage.mysql.ssl-verify")),
+                    loaded.problems().toString());
+        }
+    }
+
+    /**
+     * config.yml cannot be used on the first start after the upgrade: the last-good copy 2.1.1
+     * saved (config-version 3, ssl on, no ssl-verify) is used, and it connects unverified.
+     */
+    @Test
+    void aBrokenConfigFallsBackToThe211LastGoodCopyUnverified() throws IOException {
+        Files.createDirectories(folder());
+        Files.writeString(folder().resolve(ConfigFiles.LAST_GOOD), config211WithSsl("\"yes\""));
+        Files.writeString(folder().resolve("config.yml"), "storage: [unclosed\n");
+
+        ConfigFiles.Loaded loaded = ConfigFiles.loadForStartup(folder(), ConfigFilesTest::bundled);
+
+        assertTrue(loaded.fallback().contains(ConfigFiles.LAST_GOOD), loaded.fallback());
+        assertTrue(loaded.storageKnown());
+        assertTrue(loaded.settings().storage().ssl());
+        assertFalse(loaded.settings().storage().sslVerify(), "the old copy never switches verification on");
+        assertTrue(loaded.problems().stream().anyMatch(p -> p.contains("certificate is NOT checked")),
+                loaded.problems().toString());
+    }
+
+    /** The same when config.yml reads but cannot be rewritten (the folder is read-only). */
+    @Test
+    void aConfigThatCannotBeRewrittenFallsBackToTheLastGoodCopyUnverified() throws IOException {
+        Files.createDirectories(folder());
+        Files.writeString(folder().resolve(ConfigFiles.LAST_GOOD), config211WithSsl("true"));
+        Files.writeString(folder().resolve("config.yml"), config211WithSsl("true"));
+        Files.writeString(folder().resolve("messages.yml"), bundled("messages.yml"));
+        java.io.File dir = folder().toFile();
+        org.junit.jupiter.api.Assumptions.assumeTrue(dir.setWritable(false) && !Files.isWritable(folder()),
+                "the folder cannot be made read-only here (root?)");
+        try {
+            ConfigFiles.Loaded loaded = ConfigFiles.loadForStartup(folder(), ConfigFilesTest::bundled);
+
+            assertTrue(loaded.fallback() != null && loaded.fallback().contains(ConfigFiles.LAST_GOOD),
+                    String.valueOf(loaded.fallback()));
+            assertTrue(loaded.settings().storage().ssl());
+            assertFalse(loaded.settings().storage().sslVerify());
+        } finally {
+            dir.setWritable(true);
+        }
+    }
+
+    /** A config already at config-version 4 keeps what it says. */
+    @Test
+    void aConfigAtTheNewVersionKeepsWhatItSays() throws IOException {
+        for (String value : List.of("true", "false")) {
+            Path folder = plugins.resolve("v4-" + value);
+            Files.createDirectories(folder);
+            String config = bundled("config.yml").replace("type: \"sqlite\"", "type: \"mysql\"")
+                    .replace("    ssl: false\n", "    ssl: true\n")
+                    .replace("    ssl-verify: true\n", "    ssl-verify: " + value + "\n");
+            Files.writeString(folder.resolve("config.yml"), config);
+
+            ConfigFiles.Loaded loaded = ConfigFiles.load(folder, ConfigFilesTest::bundled);
+
+            assertEquals(config, Files.readString(folder.resolve("config.yml")));
+            assertEquals(Boolean.parseBoolean(value), loaded.settings().storage().sslVerify());
+            assertEquals(List.of(), loaded.problems());
+        }
     }
 
     /** The bundled service section with its comment, as the upgrade copies it. */

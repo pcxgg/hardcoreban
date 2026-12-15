@@ -183,6 +183,83 @@ class ProxyConfigFilesTest {
         assertFalse(second.settings().storage().sslVerify());
     }
 
+    private static String config211WithSsl(String value) throws IOException {
+        return bundled("upgrade/config-2.1.1.yml").replace("type: \"none\"", "type: \"mysql\"")
+                .replace("    ssl: false\n", "    ssl: " + value + "\n");
+    }
+
+    /** Every spelling of ssl on that the reader accepts gets ssl-verify: false, never the default. */
+    @Test
+    void sslOnInAnySpellingTheReaderTakesGetsSslVerifyFalse() throws IOException {
+        for (String value : java.util.List.of("\"true\"", "'TRUE'", "\"yes\"", "\"On\"", "yes", "on", "True")) {
+            Path folder = dataFolder.resolve("spelling-" + Math.abs(value.hashCode()));
+            Files.createDirectories(folder);
+            Files.writeString(folder.resolve("config.yml"), config211WithSsl(value));
+
+            ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.load(folder, template());
+
+            assertTrue(loaded.settings().storage().ssl(), value);
+            assertFalse(loaded.settings().storage().sslVerify(), "connects as 2.1.1 did: " + value);
+            assertTrue(Files.readString(folder.resolve("config.yml")).contains("    ssl-verify: false\n"), value);
+            assertTrue(loaded.problems().stream().anyMatch(p -> p.contains("NOT checked")), loaded.problems().toString());
+        }
+    }
+
+    /** A flow-style mysql section stays at config-version 2, unverified, and says so on every start. */
+    @Test
+    void aFlowStyleMysqlSectionWithSslOnIsLeftAtTheOldVersionAndStaysUnverified() throws IOException {
+        String released = bundled("upgrade/config-2.1.1.yml").replace("type: \"none\"", "type: \"mysql\"");
+        int start = released.indexOf("  mysql:\n");
+        int end = released.indexOf("\n  pool:", start);
+        String flow = released.substring(0, start) + "  mysql: {host: \"db.example\", ssl: On}" + released.substring(end);
+        Files.writeString(dataFolder.resolve("config.yml"), flow);
+
+        for (int run = 0; run < 2; run++) {
+            ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.load(dataFolder, template());
+
+            assertEquals(flow, Files.readString(dataFolder.resolve("config.yml")), "left as it was");
+            assertFalse(Files.exists(dataFolder.resolve("config.v2-backup.yml")));
+            assertEquals("db.example", loaded.settings().storage().host());
+            assertTrue(loaded.settings().storage().ssl());
+            assertFalse(loaded.settings().storage().sslVerify(), "verification stays off");
+            assertTrue(loaded.problems().stream().anyMatch(p -> p.contains("predates storage.mysql.ssl-verify")),
+                    loaded.problems().toString());
+        }
+    }
+
+    /** The 2.1.1 last-good copy (config-version 2, ssl on) is used unverified when config.yml is broken. */
+    @Test
+    void aBrokenConfigFallsBackToThe211LastGoodCopyUnverified() throws IOException {
+        Files.writeString(dataFolder.resolve(ProxyConfigFiles.LAST_GOOD), config211WithSsl("\"true\""));
+        Files.writeString(dataFolder.resolve("config.yml"), "hardcore-servers: [unclosed\n");
+
+        ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.loadForStartup(dataFolder, template());
+
+        assertTrue(loaded.fallback().contains(ProxyConfigFiles.LAST_GOOD), loaded.fallback());
+        assertTrue(loaded.settings().storage().ssl());
+        assertFalse(loaded.settings().storage().sslVerify(), "the old copy never switches verification on");
+        assertTrue(loaded.problems().stream().anyMatch(p -> p.contains("certificate is NOT checked")),
+                loaded.problems().toString());
+    }
+
+    /** A config already at config-version 3 keeps what it says. */
+    @Test
+    void aConfigAtTheNewVersionKeepsWhatItSays() throws IOException {
+        for (String value : java.util.List.of("true", "false")) {
+            Path folder = dataFolder.resolve("v3-" + value);
+            Files.createDirectories(folder);
+            String config = template().replace("type: \"none\"", "type: \"mysql\"")
+                    .replace("    ssl: false\n", "    ssl: true\n")
+                    .replace("    ssl-verify: true\n", "    ssl-verify: " + value + "\n");
+            Files.writeString(folder.resolve("config.yml"), config);
+
+            ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.load(folder, template());
+
+            assertEquals(config, Files.readString(folder.resolve("config.yml")));
+            assertEquals(Boolean.parseBoolean(value), loaded.settings().storage().sslVerify());
+        }
+    }
+
     /** A proxy config.yml as 2.1.1 wrote it, with ssl off, becomes the bundled 2.1.2 file. */
     @Test
     void aConfigFrom211WithSslOffGainsTheDefault() throws IOException {
