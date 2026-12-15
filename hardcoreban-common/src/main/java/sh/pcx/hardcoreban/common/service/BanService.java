@@ -26,6 +26,7 @@ import sh.pcx.hardcoreban.common.model.KnownPlayer;
 import sh.pcx.hardcoreban.common.model.LiftType;
 import sh.pcx.hardcoreban.common.model.PlayerStats;
 import sh.pcx.hardcoreban.common.storage.BanStorage;
+import sh.pcx.hardcoreban.common.storage.DataSources;
 import sh.pcx.hardcoreban.common.storage.SchemaNotReadyException;
 import sh.pcx.hardcoreban.common.storage.StorageException;
 
@@ -813,7 +814,7 @@ public final class BanService {
         lastError = message;
         if (!message.equals(lastLoggedError)) {
             lastLoggedError = message;
-            log.warn(message + (isKnown() ? "" : failClosed
+            log.warn((isKnown() ? message : DataSources.sentence(message)) + (isKnown() ? "" : failClosed
                     ? " The ban list is unknown, so access is DENIED until this is fixed (fail-closed: true)."
                     : " The ban list is unknown and access is ALLOWED meanwhile (fail-closed: false)."));
             log.debug(String.valueOf(error));

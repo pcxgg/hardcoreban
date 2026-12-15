@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   config-version, and a file from an older version (such as the `config.last-good.yml` used when
   `config.yml` cannot be read) without `ssl-verify` connects unchecked; both are warned about on
   every start.
+- A database refused because its certificate does not verify is explained on the console in plain
+  words (what failed, `ssl-verify`, the trust store properties, the documentation at
+  docs.pcx.sh), followed by the driver's own text; the fail-closed sentence after a database
+  error now starts after a full stop.
 - Tested: the property sets of both drivers in unit tests; through MariaDB Connector/J and MySQL
   Connector/J against a throwaway MariaDB with a self-signed certificate (trusted: connected and
   encrypted; no trust store or a name the certificate is not for: refused; `ssl-verify: false`:

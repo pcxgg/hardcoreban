@@ -131,7 +131,7 @@ public final class DataSources {
         try {
             source = new HikariDataSource(config);
         } catch (RuntimeException e) {
-            throw new StorageException("Cannot connect to " + settings.describe() + ": " + rootMessage(e), e);
+            throw new StorageException(cannotConnect(settings, e), e);
         }
         if (settings.type() == StorageType.SQLITE) {
             try (Connection connection = source.getConnection()) {
@@ -279,6 +279,55 @@ public final class DataSources {
     /** SQLITE_BUSY, with or without an extended result code. */
     static boolean isBusy(SQLException e) {
         return (e.getErrorCode() & 0xff) == 5 || (e.getMessage() != null && e.getMessage().contains("SQLITE_BUSY"));
+    }
+
+    /** Where the storage settings, ssl-verify and the trust store included, are explained. */
+    static final String STORAGE_DOCS = "https://docs.pcx.sh/hardcoreban/";
+
+    private static final java.util.regex.Pattern CERTIFICATE_TEXT = java.util.regex.Pattern.compile(
+            "(?i)PKIX|certificate|trust anchor|identity verification");
+
+    /**
+     * Why the database could not be reached, for the console. A refusal because the server's
+     * certificate does not verify (with ssl and ssl-verify on) is first said in plain words, with
+     * what to do, and then the driver's own text.
+     */
+    static String cannotConnect(StorageSettings settings, Throwable error) {
+        String driverText = rootMessage(error);
+        if (!settings.ssl() || !settings.sslVerify() || !isCertificateFailure(error)) {
+            return "Cannot connect to " + settings.describe() + ": " + driverText;
+        }
+        return "Cannot connect to " + settings.describe() + ": the database server's certificate could not be "
+                + "verified, so the connection was refused. With storage.mysql.ssl-verify: true the certificate "
+                + "must come from an authority Java trusts, or from the trust store given in "
+                + "storage.mysql.properties (trustCertificateKeyStoreUrl for MySQL Connector/J, serverSslCert for "
+                + "MariaDB Connector/J), and it must be issued for storage.mysql.host (" + settings.host() + "). "
+                + "Give the trust store or the right host name, or set ssl-verify: false to connect encrypted "
+                + "without the check. See " + STORAGE_DOCS + " (Storage). The driver said: "
+                + sentence(driverText);
+    }
+
+    /** Whether a TLS certificate check failed somewhere in {@code error}'s causes. */
+    static boolean isCertificateFailure(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof java.security.cert.CertificateException
+                    || t instanceof java.security.cert.CertPathValidatorException
+                    || t instanceof java.security.cert.CertPathBuilderException
+                    || t instanceof javax.net.ssl.SSLPeerUnverifiedException
+                    || t.getMessage() != null && CERTIFICATE_TEXT.matcher(t.getMessage()).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code text} ending in a full stop (or another sentence end). */
+    public static String sentence(String text) {
+        String trimmed = text.strip();
+        if (trimmed.isEmpty() || trimmed.endsWith(".") || trimmed.endsWith("!") || trimmed.endsWith("?")) {
+            return trimmed;
+        }
+        return trimmed + ".";
     }
 
     static String rootMessage(Throwable error) {

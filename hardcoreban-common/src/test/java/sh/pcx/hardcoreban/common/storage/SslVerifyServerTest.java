@@ -101,7 +101,10 @@ class SslVerifyServerTest {
     private static void assertRefusedByTheCheck(StorageException refused) {
         String message = refused.getMessage();
         assertTrue(message.startsWith("Cannot connect to"), message);
-        assertTrue(Pattern.compile("(?i)certificat|hostname|trust anchor|identity|PKIX").matcher(message).find(), message);
+        assertTrue(message.contains("certificate could not be verified"), message);
+        String driverText = message.substring(message.indexOf("The driver said: ") + "The driver said: ".length());
+        assertTrue(Pattern.compile("(?i)certificat|hostname|trust anchor|identity|PKIX").matcher(driverText).find(),
+                message);
     }
 
     @ParameterizedTest

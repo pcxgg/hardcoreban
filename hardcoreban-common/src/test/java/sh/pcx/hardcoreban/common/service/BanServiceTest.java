@@ -116,6 +116,8 @@ class BanServiceTest {
         assertFalse(service.isKnown());
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("DENIED"), warnings.get(0));
+        // The driver's text has no full stop of its own: one is added before the next sentence.
+        assertTrue(warnings.get(0).startsWith("database is down. The ban list is unknown"), warnings.get(0));
 
         service.setFailClosed(false);
         assertEquals(Access.ALLOWED, service.check(ALICE).access());
