@@ -47,7 +47,7 @@ mysql = "26.10.0"
 # the same day as 3.5.11) is a new major that needs Java 17 and is held back until it has a patch.
 mariadb = "3.5.11"
 # Bundled by Spigot and Paper; test-only here.
-sqlite = "3.54.1.0"
+sqlite = "3.55.0.0"
 snakeyaml = "2.7"
 slf4j = "2.0.20"
 junit = "6.1.3"
