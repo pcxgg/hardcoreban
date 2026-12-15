@@ -131,8 +131,9 @@ class ConfigFilesTest {
         assertEquals(edited, Files.readString(folder().resolve("config.v2-backup.yml")));
         String upgraded = Files.readString(folder().resolve("config.yml"));
         String expected = edited.replace("config-version: 2", "config-version: " + PaperSettings.CONFIG_VERSION)
-                .replace("debug: true\n\n", "debug: true\n\n" + serviceSection() + "\n");
-        assertEquals(expected, upgraded, "only the version and the new section change");
+                .replace("debug: true\n\n", "debug: true\n\n" + serviceSection() + "\n")
+                .replace("    ssl: false\n", "    ssl: false\n" + sslVerifyBlock("true"));
+        assertEquals(expected, upgraded, "only the version and the new keys change");
         assertTrue(loaded.notices().stream().anyMatch(n -> n.contains("config.v2-backup.yml")), loaded.notices().toString());
         assertEquals(List.of(), loaded.problems());
         assertTrue(loaded.settings().service().checks());
@@ -143,6 +144,56 @@ class ConfigFilesTest {
         ConfigFiles.Loaded second = ConfigFiles.load(folder(), ConfigFilesTest::bundled);
         assertEquals(List.of(), second.notices(), "upgraded once");
         assertFalse(Files.exists(folder().resolve("config.v2-backup-1.yml")));
+    }
+
+    /** The bundled ssl-verify key with its comment, set to {@code value}, as the upgrade adds it. */
+    private static String sslVerifyBlock(String value) throws IOException {
+        String config = bundled("config.yml");
+        int start = config.indexOf("    # With ssl: also check");
+        int end = config.indexOf("ssl-verify: true\n") + "ssl-verify: ".length();
+        return config.substring(start, end) + value + "\n";
+    }
+
+    /** A config.yml as 2.1.1 wrote it, with ssl: true, keeps connecting unverified and is warned about once. */
+    @Test
+    void aConfigFrom211WithSslOnGetsSslVerifyFalseAndOneWarning() throws IOException {
+        String released = bundled("upgrade/config-2.1.1.yml");
+        String edited = released.replace("type: \"sqlite\"", "type: \"mysql\"")
+                .replace("    ssl: false\n", "    ssl: true\n");
+        Files.createDirectories(folder());
+        Files.writeString(folder().resolve("config.yml"), edited);
+
+        ConfigFiles.Loaded loaded = ConfigFiles.load(folder(), ConfigFilesTest::bundled);
+
+        assertEquals(edited, Files.readString(folder().resolve("config.v3-backup.yml")));
+        String expected = edited.replace("config-version: 3", "config-version: " + PaperSettings.CONFIG_VERSION)
+                .replace("    ssl: true\n", "    ssl: true\n" + sslVerifyBlock("false"));
+        assertEquals(expected, Files.readString(folder().resolve("config.yml")), "only the version and ssl-verify change");
+        assertTrue(loaded.settings().storage().ssl());
+        assertFalse(loaded.settings().storage().sslVerify(), "connects as 2.1.1 did");
+        assertEquals(1, loaded.problems().size(), loaded.problems().toString());
+        assertTrue(loaded.problems().get(0).contains("certificate is NOT checked"), loaded.problems().get(0));
+        assertTrue(loaded.notices().stream().anyMatch(n -> n.contains("config.v3-backup.yml")), loaded.notices().toString());
+
+        ConfigFiles.Loaded second = ConfigFiles.load(folder(), ConfigFilesTest::bundled);
+        assertEquals(List.of(), second.problems(), "the warning is shown once");
+        assertEquals(List.of(), second.notices());
+        assertFalse(second.settings().storage().sslVerify());
+    }
+
+    /** A config.yml as 2.1.1 wrote it, with ssl off, gains ssl-verify at its default without a warning. */
+    @Test
+    void aConfigFrom211WithSslOffGainsTheDefault() throws IOException {
+        String released = bundled("upgrade/config-2.1.1.yml");
+        Files.createDirectories(folder());
+        Files.writeString(folder().resolve("config.yml"), released);
+
+        ConfigFiles.Loaded loaded = ConfigFiles.load(folder(), ConfigFilesTest::bundled);
+
+        assertEquals(bundled("config.yml"), Files.readString(folder().resolve("config.yml")),
+                "the 2.1.1 file upgraded is the 2.1.2 file");
+        assertEquals(List.of(), loaded.problems());
+        assertTrue(loaded.settings().storage().sslVerify());
     }
 
     /** The bundled service section with its comment, as the upgrade copies it. */

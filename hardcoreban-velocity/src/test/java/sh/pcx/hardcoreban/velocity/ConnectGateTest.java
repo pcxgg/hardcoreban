@@ -65,7 +65,7 @@ class ConnectGateTest {
 
     private StorageSettings storage() {
         return new StorageSettings(StorageType.SQLITE, "bans.db", "localhost", 3306, "minecraft", "root", "",
-                false, Map.of(), StorageSettings.DEFAULT_TABLE_PREFIX, 1, 5_000, 10_000, 10_000);
+                false, true, Map.of(), StorageSettings.DEFAULT_TABLE_PREFIX, 1, 5_000, 10_000, 10_000);
     }
 
     private ProxySettings settings(boolean failClosed) {

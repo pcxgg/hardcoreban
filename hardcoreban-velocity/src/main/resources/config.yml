@@ -9,7 +9,7 @@
 # proxy restart.
 
 # The layout of this file. Do not change it.
-config-version: 2
+config-version: 3
 
 # Backend servers (names from velocity.toml) that banned players may not connect to.
 hardcore-servers:
@@ -58,6 +58,14 @@ storage:
     password: ""
     # Require an encrypted connection.
     ssl: false
+    # With ssl: also check the database server's certificate, and that it was issued for the
+    # host above, so nobody between this proxy and the database can pose as it. The
+    # certificate must come from an authority Java trusts, or give your own in properties:
+    #   serverSslCert: "/path/to/db-ca.pem"
+    # (the bundled MariaDB Connector/J; a MySQL Connector/J in driver/ takes
+    # trustCertificateKeyStoreUrl: "file:/path/to/db-trust.p12" instead).
+    # false encrypts without checking who answers; only for a network you trust.
+    ssl-verify: true
     # Extra JDBC driver properties, for example:
     #   properties:
     #     serverTimezone: "UTC"

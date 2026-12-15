@@ -22,7 +22,8 @@ import sh.pcx.hardcoreban.common.config.ProxySettings;
 
 /**
  * Reads the proxy's {@code config.yml}: writes the bundled file on first start, upgrades a
- * 1.1.x file in place (with a backup) and validates the result once. Bad values never stop
+ * 1.1.x file in place (with a backup), adds what a 2.0 file lacks (config-version 2 to 3:
+ * {@code storage.mysql.ssl-verify}, with a backup) and validates the result once. Bad values never stop
  * the plugin; they are replaced by defaults and reported.
  *
  * <p>A config.yml that cannot be parsed must not switch enforcement off: every config that
@@ -76,6 +77,26 @@ public final class ProxyConfigFiles {
             source = parse(config);
         }
 
+        List<String> warnings = new ArrayList<>();
+        if (source.get("config-version") instanceof Number number && number.intValue() == 2) {
+            // 2 to 3 (2.1.2): storage.mysql.ssl-verify; ssl: true keeps connecting unverified.
+            ConfigUpgrade.SslVerifyUpgrade added = ConfigUpgrade.addSslVerify(
+                    Files.readString(config, StandardCharsets.UTF_8), template,
+                    Boolean.TRUE.equals(source.get("storage.mysql.ssl")), "this proxy");
+            String upgraded = ConfigUpgrade.setVersion(added.text(), ProxySettings.CONFIG_VERSION);
+            Path backup = ConfigUpgrade.backup(config, "v2");
+            Path temp = config.resolveSibling(CONFIG + ".tmp");
+            Files.writeString(temp, upgraded, StandardCharsets.UTF_8);
+            Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
+            notices.add("Updated config.yml to config-version " + ProxySettings.CONFIG_VERSION + ": added "
+                    + "storage.mysql.ssl-verify (check the database server's certificate when ssl is on); the old "
+                    + "file was saved as " + backup.getFileName());
+            if (added.warning() != null) {
+                warnings.add(added.warning());
+            }
+            source = parse(config);
+        }
+
         ConfigReader reader = new ConfigReader(source);
         Object version = source.get("config-version");
         if (version instanceof Number number && number.intValue() > ProxySettings.CONFIG_VERSION) {
@@ -88,7 +109,8 @@ public final class ProxyConfigFiles {
         } catch (IOException e) {
             notices.add("Could not save " + LAST_GOOD + " (the fallback for a broken config.yml): " + e.getMessage());
         }
-        return new Loaded(settings, List.copyOf(reader.problems()), List.copyOf(notices), null, true);
+        warnings.addAll(reader.problems());
+        return new Loaded(settings, List.copyOf(warnings), List.copyOf(notices), null, true);
     }
 
     /**

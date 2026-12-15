@@ -90,7 +90,7 @@ class ProxyConfigFilesTest {
 
         assertEquals(legacy, Files.readString(dataFolder.resolve("config.1.1.x-backup.yml")));
         String upgraded = Files.readString(config);
-        assertTrue(upgraded.contains("config-version: 2"), upgraded);
+        assertTrue(upgraded.contains("config-version: " + ProxySettings.CONFIG_VERSION), upgraded);
         assertTrue(upgraded.contains("# Backend servers"), "comments of the 2.0 file are kept");
         ProxySettings settings = loaded.settings();
         assertEquals(Set.of("survival_hc"), settings.hardcoreServers());
@@ -143,5 +143,55 @@ class ProxyConfigFilesTest {
         assertTrue(loaded.settings().failClosed());
         assertEquals(Set.of("hardcore"), loaded.settings().hardcoreServers());
         assertTrue(loaded.fallback().contains("REFUSED"), loaded.fallback());
+    }
+
+    static String bundled(String name) throws IOException {
+        try (InputStream in = ProxyConfigFilesTest.class.getClassLoader().getResourceAsStream(name)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** The bundled ssl-verify key with its comment, set to {@code value}, as the upgrade adds it. */
+    private static String sslVerifyBlock(String value) throws IOException {
+        String config = template();
+        int start = config.indexOf("    # With ssl: also check");
+        int end = config.indexOf("ssl-verify: true\n") + "ssl-verify: ".length();
+        return config.substring(start, end) + value + "\n";
+    }
+
+    /** A proxy config.yml as 2.1.1 wrote it, with ssl: true, keeps connecting unverified and is warned about once. */
+    @Test
+    void aConfigFrom211WithSslOnGetsSslVerifyFalseAndOneWarning() throws IOException {
+        String edited = bundled("upgrade/config-2.1.1.yml").replace("type: \"none\"", "type: \"mysql\"")
+                .replace("    ssl: false\n", "    ssl: true\n");
+        Files.writeString(dataFolder.resolve("config.yml"), edited);
+
+        ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.load(dataFolder, template());
+
+        assertEquals(edited, Files.readString(dataFolder.resolve("config.v2-backup.yml")));
+        String expected = edited.replace("config-version: 2", "config-version: " + ProxySettings.CONFIG_VERSION)
+                .replace("    ssl: true\n", "    ssl: true\n" + sslVerifyBlock("false"));
+        assertEquals(expected, Files.readString(dataFolder.resolve("config.yml")));
+        assertTrue(loaded.settings().storage().ssl());
+        assertFalse(loaded.settings().storage().sslVerify(), "connects as 2.1.1 did");
+        assertEquals(1, loaded.problems().size(), loaded.problems().toString());
+        assertTrue(loaded.problems().get(0).contains("between this proxy and the database"), loaded.problems().get(0));
+
+        ProxyConfigFiles.Loaded second = ProxyConfigFiles.load(dataFolder, template());
+        assertEquals(java.util.List.of(), second.problems(), "the warning is shown once");
+        assertEquals(java.util.List.of(), second.notices());
+        assertFalse(second.settings().storage().sslVerify());
+    }
+
+    /** A proxy config.yml as 2.1.1 wrote it, with ssl off, becomes the bundled 2.1.2 file. */
+    @Test
+    void aConfigFrom211WithSslOffGainsTheDefault() throws IOException {
+        Files.writeString(dataFolder.resolve("config.yml"), bundled("upgrade/config-2.1.1.yml"));
+
+        ProxyConfigFiles.Loaded loaded = ProxyConfigFiles.load(dataFolder, template());
+
+        assertEquals(template(), Files.readString(dataFolder.resolve("config.yml")));
+        assertEquals(java.util.List.of(), loaded.problems());
+        assertTrue(loaded.settings().storage().sslVerify());
     }
 }

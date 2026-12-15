@@ -61,7 +61,7 @@ class DriverSelectionTest {
     @Test
     void withoutADriverThePoolIsNotBuiltAndTheMessageSaysWhatToDo(@TempDir Path folder) {
         StorageSettings settings = new StorageSettings(StorageType.MYSQL, "unused.db", "127.0.0.1", 1, "db",
-                "user", "", false, Map.of(), StorageSettings.DEFAULT_TABLE_PREFIX, 2, 1_000, 30_000, 10_000);
+                "user", "", false, true, Map.of(), StorageSettings.DEFAULT_TABLE_PREFIX, 2, 1_000, 30_000, 10_000);
 
         StorageException error = assertThrows(StorageException.class,
                 () -> DataSources.create(settings, folder, "test", List.of(JDK_ONLY)));

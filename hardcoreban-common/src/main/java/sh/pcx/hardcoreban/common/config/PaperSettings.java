@@ -52,7 +52,7 @@ public record PaperSettings(BanDuration banDuration, WorldMatcher worlds, boolea
      * Current {@code config-version}. 1.1.x files have none; 2.0.0 wrote 2, which lacks the
      * {@code service} section.
      */
-    public static final int CONFIG_VERSION = 3;
+    public static final int CONFIG_VERSION = 4;
 
     /** Languages with a bundled messages file; English is the fallback for all of them. */
     public static final List<String> LANGUAGES = List.of("en", "de", "es", "fr", "it", "pl");

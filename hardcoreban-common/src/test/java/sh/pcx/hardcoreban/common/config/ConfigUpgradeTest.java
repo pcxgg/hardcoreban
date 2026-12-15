@@ -1,6 +1,7 @@
 package sh.pcx.hardcoreban.common.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -157,5 +158,76 @@ class ConfigUpgradeTest {
     void theVersionIsSetOrAdded() {
         assertEquals("a: 1\nconfig-version: 3\n", ConfigUpgrade.setVersion("a: 1\nconfig-version: 2\n", 3));
         assertEquals("config-version: 3\na: 1\n", ConfigUpgrade.setVersion("a: 1\n", 3));
+    }
+
+    private static final String SSL_TEMPLATE = """
+            storage:
+              mysql:
+                host: "localhost"
+                # Require an encrypted connection.
+                ssl: false
+                # Check the certificate.
+                # false: only on a network you trust.
+                ssl-verify: true
+                properties: {}
+            """;
+
+    @Test
+    void sslOnGetsSslVerifyFalseWithTheCommentAndAWarning() {
+        String old = "storage:\n  mysql:\n    host: \"db.example\"\n    ssl: true # mine\n    properties: {}\n";
+
+        ConfigUpgrade.SslVerifyUpgrade result = ConfigUpgrade.addSslVerify(old, SSL_TEMPLATE, true, "this server");
+
+        assertEquals("storage:\n  mysql:\n    host: \"db.example\"\n    ssl: true # mine\n"
+                + "    # Check the certificate.\n    # false: only on a network you trust.\n    ssl-verify: false\n"
+                + "    properties: {}\n", result.text());
+        assertTrue(result.warning().contains("NOT checked"), result.warning());
+        assertTrue(result.warning().contains("between this server and the database"), result.warning());
+        assertTrue(result.warning().contains("ssl-verify: true"), result.warning());
+    }
+
+    @Test
+    void sslOffGetsTheDefaultAndNoWarning() {
+        String old = "storage:\n    mysql:\n        ssl: false\n        properties: {}\n";
+
+        ConfigUpgrade.SslVerifyUpgrade result = ConfigUpgrade.addSslVerify(old, SSL_TEMPLATE, false, "this server");
+
+        // Indented like the file's own ssl line, not like the template.
+        assertTrue(result.text().contains("\n        ssl: false\n        # Check the certificate.\n"), result.text());
+        assertTrue(result.text().contains("\n        ssl-verify: true\n        properties: {}\n"), result.text());
+        assertNull(result.warning());
+    }
+
+    @Test
+    void withoutAnSslLineItGoesFirstInTheMysqlSection() {
+        String old = "storage:\n  type: mysql\n  mysql:\n    host: db\n";
+
+        ConfigUpgrade.SslVerifyUpgrade result = ConfigUpgrade.addSslVerify(old, SSL_TEMPLATE, false, "this server");
+
+        assertTrue(result.text().startsWith("storage:\n  type: mysql\n  mysql:\n    # Check the certificate.\n"),
+                result.text());
+        assertTrue(result.text().endsWith("    ssl-verify: true\n    host: db\n"), result.text());
+    }
+
+    @Test
+    void aFileThatHasTheKeyOrNoMysqlSectionIsLeftAlone() {
+        String has = "storage:\n  mysql:\n    ssl: true\n    ssl-verify: true\n";
+        assertEquals(has, ConfigUpgrade.addSslVerify(has, SSL_TEMPLATE, true, "x").text());
+        assertNull(ConfigUpgrade.addSslVerify(has, SSL_TEMPLATE, true, "x").warning());
+
+        String none = "storage:\n  type: sqlite\n";
+        assertEquals(none, ConfigUpgrade.addSslVerify(none, SSL_TEMPLATE, false, "x").text());
+        assertNull(ConfigUpgrade.addSslVerify(none, SSL_TEMPLATE, false, "x").warning());
+    }
+
+    @Test
+    void sslOnInAFlowSectionCannotBePlacedAndSaysSo() {
+        String flow = "storage:\n  mysql: {host: db, ssl: true}\n";
+
+        ConfigUpgrade.SslVerifyUpgrade result = ConfigUpgrade.addSslVerify(flow, SSL_TEMPLATE, true, "x");
+
+        assertEquals(flow, result.text());
+        assertTrue(result.warning().contains("could not be added"), result.warning());
+        assertTrue(result.warning().contains("ssl-verify: false"), result.warning());
     }
 }

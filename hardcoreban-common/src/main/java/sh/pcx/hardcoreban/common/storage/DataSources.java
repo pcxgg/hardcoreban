@@ -155,15 +155,33 @@ public final class DataSources {
     }
 
     /**
-     * The connection properties for {@code driver}: encrypted without certificate checks when ssl
-     * is on (MariaDB's driver names the same modes differently), UTF-8, the time-outs, then the
-     * owner's own {@code storage.mysql.properties}, which win.
+     * The connection properties for {@code driver}: TLS as {@code ssl} and {@code ssl-verify} say
+     * (each driver names the modes its own way), UTF-8, the time-outs, then the owner's own
+     * {@code storage.mysql.properties}, which win.
+     *
+     * <p>With {@code ssl} and {@code ssl-verify} (the default) the server's certificate is checked
+     * against Java's trusted authorities, or the trust store the owner names in the properties
+     * (MariaDB's {@code serverSslCert}, Connector/J's {@code trustCertificateKeyStoreUrl}), and its
+     * name against {@code host}: MariaDB's {@code verify-full}, Connector/J's {@code VERIFY_IDENTITY}.
+     * Connector/J 5 checks the certificate but cannot check the name. With {@code ssl-verify: false}
+     * the connection is encrypted and nothing is checked, so whoever can intercept the traffic can
+     * pose as the database.
      */
     static Properties mysqlProperties(String driver, StorageSettings settings) {
-        boolean mariadb = isMariadb(driver);
+        boolean ssl = settings.ssl();
+        boolean verify = ssl && settings.sslVerify();
         Properties properties = new Properties();
-        properties.setProperty("sslMode", mariadb ? (settings.ssl() ? "trust" : "disable")
-                : (settings.ssl() ? "REQUIRED" : "DISABLED"));
+        if (isMariadb(driver)) {
+            properties.setProperty("sslMode", !ssl ? "disable" : verify ? "verify-full" : "trust");
+        } else if (!driver.equals(MYSQL_DRIVER) && driver.equals(LEGACY_MYSQL_DRIVER)) {
+            // Connector/J 5 knows no sslMode. (On Spigot the legacy name reads as MYSQL_DRIVER, which
+            // CraftBukkit rewrites it to; that is why MYSQL_DRIVER is ruled out first.)
+            properties.setProperty("useSSL", String.valueOf(ssl));
+            properties.setProperty("requireSSL", String.valueOf(ssl));
+            properties.setProperty("verifyServerCertificate", String.valueOf(verify));
+        } else {
+            properties.setProperty("sslMode", !ssl ? "DISABLED" : verify ? "VERIFY_IDENTITY" : "REQUIRED");
+        }
         properties.setProperty("characterEncoding", "UTF-8");
         properties.setProperty("connectTimeout", String.valueOf(settings.connectionTimeoutMs()));
         properties.setProperty("socketTimeout", "30000");

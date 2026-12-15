@@ -80,7 +80,7 @@ class ServerConnectListenerTest {
     @BeforeEach
     void banAlice() {
         StorageSettings storage = new StorageSettings(StorageType.SQLITE, "bans.db", "localhost", 3306, "minecraft",
-                "root", "", false, Map.of(), StorageSettings.DEFAULT_TABLE_PREFIX, 1, 5_000, 10_000, 10_000);
+                "root", "", false, true, Map.of(), StorageSettings.DEFAULT_TABLE_PREFIX, 1, 5_000, 10_000, 10_000);
         BanService backend = new BanService(new SqlBanStorage(storage, dataFolder, false, s -> { }), Runnable::run,
                 System::currentTimeMillis, log, new BanService.Options(false, 10_000, 10_000, 0), true, null);
         services.add(backend);

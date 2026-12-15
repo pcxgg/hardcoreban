@@ -125,6 +125,125 @@ public final class ConfigUpgrade {
         return String.join("\n", out);
     }
 
+    /** Where {@code storage.mysql.ssl-verify} goes, and the template its comment comes from. */
+    static final String SSL_VERIFY = "storage.mysql.ssl-verify";
+
+    /**
+     * What {@link #addSslVerify} did.
+     *
+     * @param text    the file's new text (unchanged when the key could not be placed)
+     * @param warning for the console, once: why verification is off, or that the key could not be
+     *                written; null when there is nothing to warn about
+     */
+    public record SslVerifyUpgrade(String text, String warning) {
+    }
+
+    /**
+     * Adds {@code storage.mysql.ssl-verify}, which 2.1.2 introduced, to a config that predates it,
+     * right after {@code storage.mysql.ssl} and with the template's comment. A file that has
+     * {@code ssl: true} gets {@code ssl-verify: false}, so it keeps connecting exactly as it did
+     * (encrypted, the certificate not checked), and a warning that says what that risks and how to
+     * switch verification on; any other file gets the default, true.
+     *
+     * @param ssl     the file's {@code storage.mysql.ssl}
+     * @param between what sits between HardcoreBan and the database, for the warning ("this server")
+     */
+    public static SslVerifyUpgrade addSslVerify(String text, String template, boolean ssl, String between) {
+        String[] own = text.split("\n", -1);
+        Map<String, Integer> lines = keyLines(own);
+        if (lines.containsKey(SSL_VERIFY)) {
+            return new SslVerifyUpgrade(text, null);
+        }
+        Integer after = lines.get("storage.mysql.ssl");
+        Integer section = lines.get("storage.mysql");
+        if (after == null && section == null) {
+            // No mysql section to put it in: the default applies, and ssl cannot be on.
+            return new SslVerifyUpgrade(text, ssl ? sslVerifyNotPlaced() : null);
+        }
+        String indent;
+        int at;
+        if (after != null) {
+            indent = indentOf(own[after]);
+            at = after + 1;
+        } else {
+            indent = indentOf(own[section]) + "  ";
+            at = section + 1;
+            if (at < own.length && KEY_LINE.matcher(stripLineEnd(own[at])).matches()
+                    && indentOf(own[at]).length() > indentOf(own[section]).length()) {
+                indent = indentOf(own[at]);
+            } else if (!own[section].strip().endsWith(":")) {
+                // mysql: {...} in flow style: nothing to add a line to.
+                return new SslVerifyUpgrade(text, ssl ? sslVerifyNotPlaced() : null);
+            }
+        }
+        List<String> block = new ArrayList<>();
+        String[] templateLines = template.split("\n", -1);
+        Integer templateLine = keyLines(templateLines).get(SSL_VERIFY);
+        if (templateLine != null) {
+            int start = templateLine;
+            while (start > 0 && templateLines[start - 1].strip().startsWith("#")) {
+                start--;
+            }
+            for (int i = start; i < templateLine; i++) {
+                block.add(indent + templateLines[i].strip());
+            }
+        }
+        block.add(indent + "ssl-verify: " + !ssl);
+        List<String> out = new ArrayList<>(List.of(own).subList(0, at));
+        out.addAll(block);
+        out.addAll(List.of(own).subList(at, own.length));
+        String upgraded = String.join("\n", out);
+        if (!ssl) {
+            return new SslVerifyUpgrade(upgraded, null);
+        }
+        return new SslVerifyUpgrade(upgraded, "storage.mysql.ssl is on, so storage.mysql.ssl-verify: false was "
+                + "written to config.yml to keep the database connection working as before. The connection is "
+                + "encrypted, but the database server's certificate is NOT checked: anyone who can intercept the "
+                + "traffic between " + between + " and the database can pose as the database. To check it, set "
+                + "storage.mysql.ssl-verify: true and restart; the certificate must then come from an authority "
+                + "Java trusts or be given in storage.mysql.properties (see the comment in config.yml), and "
+                + "storage.mysql.host must be a name the certificate was issued for. This warning is shown once.");
+    }
+
+    private static String sslVerifyNotPlaced() {
+        return "storage.mysql.ssl is on, but storage.mysql.ssl-verify could not be added to config.yml (the "
+                + "storage section is not laid out as HardcoreBan writes it), so the database server's certificate "
+                + "IS checked from now on. If the connection is refused, add ssl-verify: false under storage.mysql "
+                + "to connect as before (encrypted, not checked), or trust the certificate (see the README).";
+    }
+
+    /** The line of every {@code key:} in {@code lines}, by dotted path. */
+    private static Map<String, Integer> keyLines(String[] lines) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        Deque<Integer> indents = new ArrayDeque<>();
+        Deque<String> keys = new ArrayDeque<>();
+        for (int i = 0; i < lines.length; i++) {
+            String stripped = lines[i].strip();
+            if (stripped.isEmpty() || stripped.startsWith("#") || stripped.startsWith("-")) {
+                continue;
+            }
+            Matcher matcher = KEY_LINE.matcher(stripLineEnd(lines[i]));
+            if (!matcher.matches()) {
+                continue;
+            }
+            int indent = matcher.group(1).length();
+            while (!indents.isEmpty() && indents.peek() >= indent) {
+                indents.pop();
+                keys.pop();
+            }
+            String key = unquote(matcher.group(2));
+            String path = keys.isEmpty() ? key : String.join(".", reversed(keys)) + "." + key;
+            out.putIfAbsent(path, i);
+            indents.push(indent);
+            keys.push(key);
+        }
+        return out;
+    }
+
+    private static String indentOf(String line) {
+        return line.substring(0, line.length() - line.stripLeading().length());
+    }
+
     /**
      * {@code text} with its top-level {@code config-version} set to {@code version}, or the key
      * added at the top when it has none.

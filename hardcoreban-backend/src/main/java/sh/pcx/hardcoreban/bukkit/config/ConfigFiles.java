@@ -21,8 +21,8 @@ import sh.pcx.hardcoreban.common.config.PaperSettings;
 /**
  * Reads {@code config.yml} and {@code messages.yml} from the data folder: writes the bundled
  * files on first start, upgrades a 1.1.x config in place (with a backup), adds the sections
- * a 2.0 config lacks (config-version 2 to 3: {@code service}, with a backup) and validates the
- * result once. Bad values never stop the plugin; they are replaced by defaults and reported.
+ * a 2.0 config lacks (config-version 2 to 3: {@code service}; 3 to 4:
+ * {@code storage.mysql.ssl-verify}; each with a backup) and validates the result once. Bad values never stop the plugin; they are replaced by defaults and reported.
  *
  * <p>A config.yml that cannot be parsed at all must not switch enforcement off. Every config
  * that loads is copied to {@value #LAST_GOOD}; at startup ({@link #loadForStartup}) a broken
@@ -112,15 +112,35 @@ public final class ConfigFiles {
 
         if (source.get("config-version") instanceof Number number && number.intValue() == 2) {
             String upgraded = ConfigUpgrade.setVersion(ConfigUpgrade.addSection(
-                    Files.readString(config, StandardCharsets.UTF_8), configTemplate, "service"),
-                    PaperSettings.CONFIG_VERSION);
+                    Files.readString(config, StandardCharsets.UTF_8), configTemplate, "service"), 3);
             Path backup = ConfigUpgrade.backup(config, "v2");
             Path temp = config.resolveSibling(CONFIG + ".tmp");
             Files.writeString(temp, upgraded, StandardCharsets.UTF_8);
             Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
-            notices.add("Updated config.yml to config-version " + PaperSettings.CONFIG_VERSION + ": added the "
+            notices.add("Updated config.yml to config-version 3: added the "
                     + "service section (update notices, announcements and compatibility warnings from the PCX "
                     + "service); the old file was saved as " + backup.getFileName());
+            yaml = parse(config);
+            source = new BukkitConfigSource(yaml);
+        }
+
+        List<String> warnings = new ArrayList<>();
+        if (source.get("config-version") instanceof Number number && number.intValue() == 3) {
+            // 3 to 4 (2.1.2): storage.mysql.ssl-verify; ssl: true keeps connecting unverified.
+            ConfigUpgrade.SslVerifyUpgrade added = ConfigUpgrade.addSslVerify(
+                    Files.readString(config, StandardCharsets.UTF_8), configTemplate,
+                    Boolean.TRUE.equals(source.get("storage.mysql.ssl")), "this server");
+            String upgraded = ConfigUpgrade.setVersion(added.text(), PaperSettings.CONFIG_VERSION);
+            Path backup = ConfigUpgrade.backup(config, "v3");
+            Path temp = config.resolveSibling(CONFIG + ".tmp");
+            Files.writeString(temp, upgraded, StandardCharsets.UTF_8);
+            Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING);
+            notices.add("Updated config.yml to config-version " + PaperSettings.CONFIG_VERSION + ": added "
+                    + "storage.mysql.ssl-verify (check the database server's certificate when ssl is on); the old "
+                    + "file was saved as " + backup.getFileName());
+            if (added.warning() != null) {
+                warnings.add(added.warning());
+            }
             yaml = parse(config);
             source = new BukkitConfigSource(yaml);
         }
@@ -134,7 +154,8 @@ public final class ConfigFiles {
         PaperSettings settings = PaperSettings.read(reader);
         saveLastGood(config, dataFolder.resolve(LAST_GOOD), notices);
 
-        List<String> problems = new ArrayList<>(reader.problems());
+        List<String> problems = new ArrayList<>(warnings);
+        problems.addAll(reader.problems());
         settings = settings.withLanguage(availableLanguage(dataFolder, settings.language(), problems));
         Messages loadedMessages = loadMessages(dataFolder, resources, messagesTemplate, settings.language(), problems);
         return new Loaded(settings, loadedMessages, List.copyOf(problems), List.copyOf(notices), null, true);

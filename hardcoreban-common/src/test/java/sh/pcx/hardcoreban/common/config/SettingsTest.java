@@ -42,6 +42,8 @@ class SettingsTest {
         assertEquals("hardcoreban_", settings.storage().tablePrefix());
         assertEquals(2, settings.storage().poolSize());
         assertFalse(settings.storage().ssl());
+        // Verified whenever ssl is switched on, unless the file says otherwise.
+        assertTrue(settings.storage().sslVerify());
         assertTrue(settings.adminGui().enabled());
         assertTrue(settings.stats().enabled());
         assertEquals(List.of(), reader.problems());
@@ -148,9 +150,24 @@ class SettingsTest {
         StorageSettings storage = settings.storage();
         assertEquals(StorageType.MYSQL, storage.type());
         assertTrue(storage.ssl());
+        assertTrue(storage.sslVerify());
+        assertTrue(storage.describe().contains("TLS verified"), storage.describe());
         assertEquals(Map.of("serverTimezone", "UTC"), storage.properties());
         assertEquals("hcb_active_bans", storage.table("active_bans"));
         assertFalse(storage.describe().contains("hunter2"));
+        assertEquals(List.of(), reader.problems());
+    }
+
+    @Test
+    void sslVerifyFalseIsReadAndShownAsUnverified() {
+        ConfigReader reader = new ConfigReader(source(
+                "storage.type", "mysql",
+                "storage.mysql.ssl", true,
+                "storage.mysql.ssl-verify", false));
+        StorageSettings storage = PaperSettings.read(reader).storage();
+        assertTrue(storage.ssl());
+        assertFalse(storage.sslVerify());
+        assertTrue(storage.describe().contains("TLS NOT verified"), storage.describe());
         assertEquals(List.of(), reader.problems());
     }
 

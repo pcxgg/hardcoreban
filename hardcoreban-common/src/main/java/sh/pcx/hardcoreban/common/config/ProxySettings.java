@@ -23,7 +23,7 @@ public record ProxySettings(Set<String> hardcoreServers, boolean failClosed, lon
                             String chatBanned, String unavailable, StorageSettings storage,
                             String redirectServer, String redirected) {
 
-    public static final int CONFIG_VERSION = 2;
+    public static final int CONFIG_VERSION = 3;
 
     public static final String DEFAULT_TITLE = "<red>Hardcore Mode Banned";
     public static final String DEFAULT_SUBTITLE = "<yellow>Ban expires in {time}";
@@ -95,7 +95,7 @@ public record ProxySettings(Set<String> hardcoreServers, boolean failClosed, lon
 
     private static StorageSettings withType(StorageSettings s, StorageType type) {
         return new StorageSettings(type, s.sqliteFile(), s.host(), s.port(), s.database(), s.username(),
-                s.password(), s.ssl(), s.properties(), s.tablePrefix(), s.poolSize(),
+                s.password(), s.ssl(), s.sslVerify(), s.properties(), s.tablePrefix(), s.poolSize(),
                 s.connectionTimeoutMs(), s.refreshIntervalMs(), s.retryIntervalMs());
     }
 

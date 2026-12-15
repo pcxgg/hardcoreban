@@ -72,8 +72,12 @@ class GivenDriverTest {
     }
 
     private static StorageSettings settings(boolean ssl, Map<String, String> properties) {
+        return settings(ssl, true, properties);
+    }
+
+    private static StorageSettings settings(boolean ssl, boolean verify, Map<String, String> properties) {
         return new StorageSettings(StorageType.MYSQL, "unused.db", "db.example", 3307, "bans", "hcb", "secret",
-                ssl, properties, StorageSettings.DEFAULT_TABLE_PREFIX, 2, 1_000, 30_000, 10_000);
+                ssl, verify, properties, StorageSettings.DEFAULT_TABLE_PREFIX, 2, 1_000, 30_000, 10_000);
     }
 
     @Test
@@ -98,12 +102,55 @@ class GivenDriverTest {
     void mariadbGetsItsOwnUrlAndSslModes() {
         assertEquals("jdbc:mariadb://db.example:3307/bans",
                 DataSources.mysqlUrl(DataSources.MARIADB_DRIVER, settings(false, Map.of())));
-        assertEquals("disable",
-                DataSources.mysqlProperties(DataSources.MARIADB_DRIVER, settings(false, Map.of())).getProperty("sslMode"));
-        assertEquals("trust",
-                DataSources.mysqlProperties(DataSources.MARIADB_DRIVER, settings(true, Map.of())).getProperty("sslMode"));
-        assertEquals("REQUIRED",
-                DataSources.mysqlProperties(DataSources.MYSQL_DRIVER, settings(true, Map.of())).getProperty("sslMode"));
+        assertEquals("disable", sslMode(DataSources.MARIADB_DRIVER, false, true));
+        assertEquals("disable", sslMode(DataSources.MARIADB_DRIVER, false, false));
+        // ssl-verify (the default): the certificate and the host name are checked.
+        assertEquals("verify-full", sslMode(DataSources.MARIADB_DRIVER, true, true));
+        // ssl-verify: false, what a config with ssl: true from before 2.1.2 is migrated to.
+        assertEquals("trust", sslMode(DataSources.MARIADB_DRIVER, true, false));
+    }
+
+    @Test
+    void mysqlConnectorJGetsItsOwnSslModes() {
+        assertEquals("DISABLED", sslMode(DataSources.MYSQL_DRIVER, false, true));
+        assertEquals("DISABLED", sslMode(DataSources.MYSQL_DRIVER, false, false));
+        assertEquals("VERIFY_IDENTITY", sslMode(DataSources.MYSQL_DRIVER, true, true));
+        assertEquals("REQUIRED", sslMode(DataSources.MYSQL_DRIVER, true, false));
+    }
+
+    @Test
+    void connectorJ5GetsTheOldSslOptions() {
+        Properties verified = DataSources.mysqlProperties(DataSources.LEGACY_MYSQL_DRIVER, settings(true, true, Map.of()));
+        assertEquals("true", verified.getProperty("useSSL"));
+        assertEquals("true", verified.getProperty("requireSSL"));
+        assertEquals("true", verified.getProperty("verifyServerCertificate"));
+        assertEquals(null, verified.getProperty("sslMode"));
+
+        Properties unverified = DataSources.mysqlProperties(DataSources.LEGACY_MYSQL_DRIVER, settings(true, false, Map.of()));
+        assertEquals("true", unverified.getProperty("useSSL"));
+        assertEquals("false", unverified.getProperty("verifyServerCertificate"));
+
+        Properties off = DataSources.mysqlProperties(DataSources.LEGACY_MYSQL_DRIVER, settings(false, true, Map.of()));
+        assertEquals("false", off.getProperty("useSSL"));
+        assertEquals("false", off.getProperty("requireSSL"));
+        assertEquals("false", off.getProperty("verifyServerCertificate"));
+    }
+
+    @Test
+    void aTrustStoreIsGivenThroughTheProperties() {
+        Properties mariadb = DataSources.mysqlProperties(DataSources.MARIADB_DRIVER,
+                settings(true, true, Map.of("serverSslCert", "/srv/db-ca.pem")));
+        assertEquals("verify-full", mariadb.getProperty("sslMode"));
+        assertEquals("/srv/db-ca.pem", mariadb.getProperty("serverSslCert"));
+
+        Properties mysql = DataSources.mysqlProperties(DataSources.MYSQL_DRIVER, settings(true, true,
+                Map.of("trustCertificateKeyStoreUrl", "file:/srv/db-ca.p12", "trustCertificateKeyStoreType", "PKCS12")));
+        assertEquals("VERIFY_IDENTITY", mysql.getProperty("sslMode"));
+        assertEquals("file:/srv/db-ca.p12", mysql.getProperty("trustCertificateKeyStoreUrl"));
+    }
+
+    private static String sslMode(String driver, boolean ssl, boolean verify) {
+        return DataSources.mysqlProperties(driver, settings(ssl, verify, Map.of())).getProperty("sslMode");
     }
 
     @Test
