@@ -34,6 +34,17 @@ updates:
       # Deliberately old like paper-api: the Velocity plugin compiles against the oldest supported
       # proxy API (3.4.0) so it loads there; 4.x is Java 25 and Adventure 5.
       - dependency-name: "com.velocitypowered:velocity-api"
+      # MariaDB Connector/J, bundled in the Velocity jar, stays on 3.5.x for now (pull request #1,
+      # 4.0.0, checked 2026-12-14). 4.0.0 keeps the licence (LGPL-2.1-or-later), needs Java 17 (the
+      # jar runs on 21), and its changes do not touch this plugin: sslMode, serverSslCert and
+      # allowPublicKeyRetrieval keep their names, the new verify-full default does not apply because
+      # the plugin always sets sslMode, the removed options (useReadAheadInput, JNA, AWS IAM) are
+      # unused, and every executeQuery here is a SELECT. But it is a new major with no patch release
+      # yet, and nothing in it is needed: ssl-verify works on 3.5.x. Remove this rule to take 4.x
+      # once it has a patch release, then re-prove the bundled driver on Velocity against MariaDB
+      # and MySQL 8 and update every pinned reference (CHANGELOG, notices, sources jar).
+      - dependency-name: "org.mariadb.jdbc:mariadb-java-client"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types:
