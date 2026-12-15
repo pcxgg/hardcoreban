@@ -87,14 +87,19 @@ public record StorageSettings(StorageType type, String sqliteFile, String host, 
      */
     private static boolean readSslVerify(ConfigReader reader, boolean ssl, int since) {
         Integer version = reader.configVersion();
-        boolean predates = version != null && version < since;
+        // A file with no config-version, or one that is not a whole number, is an older file whose
+        // version line was removed or mangled by hand: it predates the setting too. Treating it as
+        // current would switch the certificate check on for an install that had ssl on before,
+        // and a fail-closed server would then refuse every login.
+        boolean predates = version == null || version < since;
         if (predates && ssl && !reader.has("storage.mysql.ssl-verify")) {
-            reader.problem("storage.mysql.ssl is on, but this config.yml (config-version " + version + ") predates "
+            reader.problem("storage.mysql.ssl is on, but this config.yml (" + (version == null ? "no config-version" : "config-version " + version) + ") predates "
                     + "storage.mysql.ssl-verify, so the database server's certificate is NOT checked, as before. "
                     + "Add ssl-verify: true under storage.mysql to check it, or ssl-verify: false to keep it as it is "
                     + "without this warning.");
         }
-        return reader.bool("storage.mysql.ssl-verify", !predates);
+        // Only an older file that already had ssl on keeps its unverified connection.
+        return reader.bool("storage.mysql.ssl-verify", !(predates && ssl));
     }
 
     private static StorageType parseType(ConfigReader reader, StorageType def, Set<StorageType> allowed) {

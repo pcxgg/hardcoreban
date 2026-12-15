@@ -134,6 +134,7 @@ class SettingsTest {
     @Test
     void readsLongDurationsWorldListsAndMysql() {
         ConfigReader reader = new ConfigReader(source(
+                "config-version", 99,
                 "ban-duration", "30d",
                 "worlds.hardcore-worlds", List.of("hc", "hc2"),
                 "worlds.include-dimensions", false,
@@ -156,6 +157,33 @@ class SettingsTest {
         assertEquals("hcb_active_bans", storage.table("active_bans"));
         assertFalse(storage.describe().contains("hunter2"));
         assertEquals(List.of(), reader.problems());
+    }
+
+    @Test
+    void aFileWithNoVersionThatHadSslOnKeepsItsUnverifiedConnection() {
+        // A 2.1.1 config.yml whose config-version line was removed or mangled by hand.
+        for (Object version : new Object[] {null, "three", ""}) {
+            java.util.Map<String, Object> values = new java.util.HashMap<>();
+            values.put("storage.type", "mysql");
+            values.put("storage.mysql.ssl", true);
+            if (version != null) {
+                values.put("config-version", version);
+            }
+            ConfigReader reader = new ConfigReader(values::get);
+            StorageSettings storage = PaperSettings.read(reader).storage();
+            assertTrue(storage.ssl());
+            assertFalse(storage.sslVerify(), "version " + version);
+            assertTrue(reader.problems().stream().anyMatch(line -> line.contains("ssl-verify")), "warned: " + version);
+        }
+    }
+
+    @Test
+    void aCurrentFileWithSslOnIsVerifiedByDefault() {
+        java.util.Map<String, Object> values = new java.util.HashMap<>();
+        values.put("config-version", 99);
+        values.put("storage.type", "mysql");
+        values.put("storage.mysql.ssl", true);
+        assertTrue(PaperSettings.read(new ConfigReader(values::get)).storage().sslVerify());
     }
 
     @Test
