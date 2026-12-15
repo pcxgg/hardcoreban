@@ -5,6 +5,29 @@ All notable changes to HardcoreBan will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.2] - Unreleased
+
+### Security
+- Storage: `ssl: true` encrypted the connection to MySQL or MariaDB but did not check the
+  database server's certificate (MariaDB `sslMode=trust`, MySQL `REQUIRED`), so someone able to
+  intercept the traffic between the server or proxy and a remote database could pose as the
+  database. The new `storage.mysql.ssl-verify` (default `true`, on the backend and the proxy)
+  checks the certificate and that it was issued for `storage.mysql.host` (MariaDB `verify-full`,
+  MySQL `VERIFY_IDENTITY`). The certificate must come from an authority Java trusts, or your own
+  authority is named under `storage.mysql.properties` (`trustCertificateKeyStoreUrl` for MySQL
+  Connector/J on Spigot and Paper, `serverSslCert` for the Velocity jar's MariaDB Connector/J).
+
+### Changed
+- `config.yml` is updated on first start (backend config-version 4, proxy 3, each with a backup):
+  a file with `ssl: true` gets `ssl-verify: false` written, so it keeps connecting as before, and
+  the console warns once about what that risks and how to switch it on; any other file gets
+  `ssl-verify: true`.
+- Tested: the property sets of both drivers in unit tests; through MariaDB Connector/J and MySQL
+  Connector/J against a throwaway MariaDB with a self-signed certificate (trusted: connected and
+  encrypted; no trust store or a name the certificate is not for: refused; `ssl-verify: false`:
+  encrypted); and on Velocity 4.3.1 with the Velocity jar against that server, including the
+  upgrade of a 2.1.1 proxy config with `ssl: true` (warning shown once, connected).
+
 ## [2.1.1] - 2026-12-10
 
 ### Fixed

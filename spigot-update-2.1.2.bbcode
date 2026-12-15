@@ -1,0 +1,16 @@
+[B]HardcoreBan 2.1.2[/B] - encrypted database connections now check who is answering
+
+[B]Updating from 2.1.1[/B]
+[LIST]
+[*][B]Drop-in.[/B] Replace the jar and restart. Your bans and database stay as they are.
+[*][B]Config:[/B] [FONT=Courier New]config.yml[/FONT] gains [FONT=Courier New]storage.mysql.ssl-verify[/FONT] on first start, with a backup of the old file. If you had [FONT=Courier New]ssl: true[/FONT], it is set to [FONT=Courier New]false[/FONT] so the connection keeps working as before, and the console warns once. Set it to [FONT=Courier New]true[/FONT] once the database's certificate is trusted.
+[*][B]Velocity:[/B] replace the proxy jar with [FONT=Courier New]HardcoreBan-Velocity-2.1.2.jar[/FONT] from [URL='https://github.com/pcxgg/hardcoreban/releases/tag/v2.1.2']GitHub Releases[/URL]. Its [FONT=Courier New]config.yml[/FONT] is updated the same way.
+[/LIST]
+
+[B]Security[/B]
+[LIST]
+[*][B]ssl-verify[/B] - [FONT=Courier New]ssl: true[/FONT] encrypted the connection to MySQL or MariaDB but did not check the database server's certificate, so someone able to intercept the traffic to a remote database could pose as it. With the new [FONT=Courier New]ssl-verify: true[/FONT] (the default) the certificate is checked, and so is the name it was issued for. A certificate from your own authority goes in [FONT=Courier New]storage.mysql.properties[/FONT]; [FONT=Courier New]config.yml[/FONT] and the guide show how.
+[/LIST]
+
+Full guide: [URL='https://docs.pcx.sh/hardcoreban/']docs.pcx.sh/hardcoreban[/URL]
+Full changelog: [URL='https://github.com/pcxgg/hardcoreban/blob/main/CHANGELOG.md']CHANGELOG.md[/URL]

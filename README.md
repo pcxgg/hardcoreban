@@ -196,6 +196,7 @@ storage:
     username: "root"
     password: ""
     ssl: false
+    ssl-verify: true         # with ssl: check the server's certificate (see Storage)
     properties: {}           # extra JDBC driver properties
   pool:
     maximum-size: 2
@@ -280,7 +281,9 @@ loaded on its own at start-up; the console names the driver in use. To use anoth
 a newer MariaDB Connector/J or MySQL Connector/J, put its jar in `plugins/hardcoreban-velocity/driver/`.
 MySQL 8 and later with the default `caching_sha2_password` users and `ssl: false` needs
 `allowPublicKeyRetrieval: "true"` under `storage.mysql.properties` (or `ssl: true`), as with any
-driver.
+driver. With `ssl: true` the proxy checks the database's certificate as the backend does (see
+[Encrypted connections](#encrypted-connections)); the bundled driver takes your own authority as
+`serverSslCert: "/path/to/db-ca.pem"` under `storage.mysql.properties`.
 
 Commands: `/vhardcoreban` (`/vhcb`) `check <player>`, `list [page]`, `status`, `reload`, all under
 `hardcoreban.admin`. Players serving a ban as a spectator (`spectator-mode`) are let through.
@@ -300,6 +303,36 @@ statistics, display choices) and `deaths`. The schema is versioned and migrated 
 
 Clocks: with MySQL, ban times are taken from the database server's clock, so the hosts of the
 backend servers and the proxy need not agree on the time. With SQLite the local clock is used.
+
+### Encrypted connections
+
+`storage.mysql.ssl: true` encrypts the connection to MySQL or MariaDB. With `ssl-verify: true`
+(the default) HardcoreBan also checks the database server's certificate and that it was issued for
+`storage.mysql.host`, so nobody between the server and the database can pose as it. The
+certificate must come from an authority Java trusts (a managed database's usually does), or you
+name your own authority under `storage.mysql.properties`:
+
+```yaml
+    ssl: true
+    ssl-verify: true
+    properties:
+      # Spigot and Paper (MySQL Connector/J): a trust store holding the authority's certificate,
+      # made with: keytool -importcert -file db-ca.pem -keystore db-trust.p12 -storetype PKCS12
+      trustCertificateKeyStoreUrl: "file:/path/to/db-trust.p12"
+      trustCertificateKeyStoreType: "PKCS12"
+      trustCertificateKeyStorePassword: "the store's password"
+      # Velocity (the bundled MariaDB Connector/J): the authority's PEM file
+      # serverSslCert: "/path/to/db-ca.pem"
+```
+
+`host` must be a name in the certificate: a certificate for `db.example.net` is refused when
+`host` is its IP address. `ssl-verify: false` encrypts without checking who answers; use it only
+on a network you trust.
+
+Upgrading from 2.1.1 or older: a `config.yml` with `ssl: true` gets `ssl-verify: false` written
+next to it, so it keeps connecting exactly as before, and the console warns about it once. Switch
+it to `true` once the database's certificate is trusted. A config with `ssl: false` gets
+`ssl-verify: true`, which only matters once `ssl` is switched on.
 
 ## PlaceholderAPI
 
