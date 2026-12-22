@@ -48,7 +48,7 @@ mysql = "26.10.0"
 # (Dependabot ignores 4.x; the reasons are in .github/dependabot.yml).
 mariadb = "3.5.11"
 # Bundled by Spigot and Paper; test-only here.
-sqlite = "3.54.1.0"
+sqlite = "3.55.0.0"
 snakeyaml = "2.7"
 slf4j = "2.0.20"
 junit = "6.1.3"
